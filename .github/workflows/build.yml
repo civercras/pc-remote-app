@@ -85,6 +85,16 @@ jobs:
             dist/Couchpad.exe
             smoke
 
+      - name: Keep screenshots of the test (next only)
+        if: always() && github.ref == 'refs/heads/next'
+        shell: bash
+        run: |
+          cp -r smoke "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke" && git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "Test screenshots"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:ci-screens
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Publish release
         if: github.ref == 'refs/heads/main' && steps.v.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2

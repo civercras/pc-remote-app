@@ -18,10 +18,12 @@ DATA = Path(os.environ["APPDATA"]) / "Couchpad"
 EXE = Path(os.environ["ProgramFiles"]) / "Couchpad" / "Couchpad.exe"
 B = "http://127.0.0.1:8765"
 bad = []
+LINES = []
 
 
 def check(name, ok, extra=""):
     print(("OK   " if ok else "FALLO"), name, extra, flush=True)
+    LINES.append(f"{'OK' if ok else 'FALLO'} {name} {extra}")
     if not ok:
         bad.append(name)
 
@@ -146,4 +148,5 @@ async def main():
 
 asyncio.run(main())
 print("\nFALLOS:", bad or "ninguno")
+(OUT / "result.txt").write_text("\n".join(LINES), encoding="utf-8")
 sys.exit(bool(bad))
