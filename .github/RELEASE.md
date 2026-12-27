@@ -1,8 +1,21 @@
 ## Download
 
-Grab **`Couchpad.exe`** below, run it on your Windows PC and scan the QR code with your phone. No install needed on the phone.
+- **`Couchpad-Setup.exe`** (recommended): installs Couchpad and opens it with a QR code. Scan it with your phone and you're done.
+- **`Couchpad.exe`**: portable version, a single file with no install.
+
+Nothing to install on the phone. If you already use Couchpad, your settings and paired phone carry over.
 
 > **"Windows protected your PC"?** The app isn't signed with a paid certificate yet. Click **More info → Run anyway**. The full source is in this repository.
+
+## What's new in 1.5
+
+- **Several PCs.** Tap the PC's name at the top of the phone to switch between the PCs running Couchpad on your network. New ones are added by checking that a number matches, without another QR code.
+- **Reconnects in a moment.** Opening and closing the app several times, or letting the phone sleep, could leave it stuck on a dead connection. The connection has been rewritten: it notices and recovers on its own.
+- **A proper Windows app.** New installer, and a single Couchpad-styled window instead of the old message boxes. Windows asks for permission once. The tray menu is down to three options.
+- **Simpler screen view.** Only back and show desktop stay on top. Playback and slide controls appear when they apply; copy, paste, undo and save are in the keyboard panel.
+- **Status and settings stay at the top**, whatever the size of the trackpad.
+- **See screen** label on the app card, so it's clear that tapping it opens the screen view.
+- Fonts are now served by the PC: the phone no longer loads anything from the internet.
 
 ## What's new in 1.4.1
 
