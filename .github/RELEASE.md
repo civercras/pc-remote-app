@@ -15,7 +15,7 @@ Nothing to install on the phone. If you already use Couchpad, your settings and 
 - **Simpler screen view.** Only back and show desktop stay on top. Playback and slide controls appear when they apply; copy, paste, undo and save are in the keyboard panel.
 - **Status and settings stay at the top**, whatever the size of the trackpad.
 - **See screen** label on the app card, so it's clear that tapping it opens the screen view.
-- Fonts are now served by the PC: the phone no longer loads anything from the internet.
+- Fonts are now served by the PC instead of Google Fonts, so the phone loads faster. Only the site icons in the TV section still come from the internet.
 
 ## What's new in 1.4.1
 
