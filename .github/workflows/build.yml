@@ -1,12 +1,14 @@
-# Builds Couchpad.exe on Windows.
+# Builds Couchpad on Windows, installs it and tests it there like a phone would.
 # On every push to main it reads VERSION from server.py; if there is no release
-# for that version yet, it creates the tag and publishes the release with the .exe.
-name: Build Couchpad.exe
+# for that version yet, it creates the tag and publishes the release:
+#   Couchpad-Setup.exe  installer (recommended)
+#   Couchpad.exe        portable, single file
+# The next branch is built and tested, never published.
+name: Build Couchpad
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, next]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +30,7 @@ jobs:
         run: |
           VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server.py)
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if gh release view "v$VERSION" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,28 +45,54 @@ jobs:
           pip install -r requirements.txt pyinstaller
 
       - name: Build
-        run: >
-          pyinstaller --noconfirm --onefile --noconsole --name Couchpad
-          --icon icon.ico
-          --add-data "index.html;."
-          --add-data "icon.png;."
-          --hidden-import pynput.keyboard._win32
-          --hidden-import pynput.mouse._win32
-          --hidden-import pystray._win32
-          --collect-all zeroconf
-          server.py
+        shell: pwsh
+        run: |
+          python tools/version_info.py
+          $common = @("--noconfirm", "--noconsole", "--name", "Couchpad", "--icon", "icon.ico", "--version-file", "version_info.txt",
+            "--add-data", "index.html;.", "--add-data", "icon.png;.", "--add-data", "fonts;fonts",
+            "--hidden-import", "pynput.keyboard._win32", "--hidden-import", "pynput.mouse._win32",
+            "--hidden-import", "pystray._win32", "--collect-all", "zeroconf")
+          pyinstaller @common --onedir --distpath dist/app server.py
+          if ($LASTEXITCODE) { exit 1 }
+          pyinstaller @common --onefile server.py
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (!(Get-Command iscc -ErrorAction SilentlyContinue)) {
+            if (!(Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress | Out-Null }
+            $env:PATH += ";C:\Program Files (x86)\Inno Setup 6"
+          }
+          iscc /Qp "/DMyAppVersion=${{ steps.v.outputs.version }}" installer\couchpad.iss
+
+      - name: Test on Windows
+        shell: pwsh
+        run: |
+          mkdir old | Out-Null
+          gh release download v1.4.1 -p Couchpad.exe -D old
+          python tools/smoke_test.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Couchpad
-          path: dist/Couchpad.exe
+          path: |
+            dist/Couchpad-Setup.exe
+            dist/Couchpad.exe
+            smoke
 
       - name: Publish release
-        if: steps.v.outputs.exists == 'false'
+        if: github.ref == 'refs/heads/main' && steps.v.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Couchpad ${{ steps.v.outputs.tag }}
           body_path: .github/RELEASE.md
-          files: dist/Couchpad.exe
+          files: |
+            dist/Couchpad-Setup.exe
+            dist/Couchpad.exe

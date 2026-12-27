@@ -12,6 +12,7 @@ Uso:
 """
 import asyncio
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -23,10 +24,11 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
-VERSION = "1.4.1"
+VERSION = "1.5"
 FROZEN = getattr(sys, "frozen", False)               # True dentro del .exe
 # RES: archivos de la app (página, icono). DATA: configuración y registro.
 RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -66,35 +68,27 @@ def detect_lang():
 
 LANG = detect_lang()
 EN = {
-    "Couchpad · Conectar móvil": "Couchpad · Connect phone",
-    "Escanea con la cámara del móvil": "Scan with your phone's camera",
-    "El móvil y el PC tienen que estar en la misma red": "Your phone and PC need to be on the same network",
-    "Si no carga, prueba con la IP {0}": "If it doesn't load, try the IP {0}",
-    " o ": " or ",
-    "¡Copiado!": "Copied!", "Copiar enlace": "Copy link", "Cerrar": "Close",
-    "Para que tu móvil pueda conectarse, Windows te pedirá permiso una sola vez.\n\nPulsa «Sí» en la siguiente ventana.":
-        "So your phone can connect, Windows will ask for permission once.\n\nClick \"Yes\" in the next window.",
-    "¿Quieres que Couchpad se inicie solo al encender el PC?\n\nPuedes cambiarlo cuando quieras desde su icono, junto al reloj.":
-        "Start Couchpad automatically when your PC turns on?\n\nYou can change this any time from its icon next to the clock.",
-    "Hay otra copia de Couchpad funcionando en segundo plano (probablemente una versión antigua, sin icono junto al reloj).\n\n¿La cierro y uso esta?":
-        "Another copy of Couchpad is running in the background (probably an older version, without an icon next to the clock).\n\nClose it and use this one?",
-    "Novedad: tu PC ahora tiene un nombre fijo en la red ({0}), así el enlace del móvil ya no deja de funcionar si cambia la IP.\n\nWindows te pedirá permiso una vez para activarlo.":
-        "New: your PC now has a fixed name on the network ({0}), so the phone link keeps working when the IP changes.\n\nWindows will ask for permission once to turn it on.",
-    "Nombre fijo: {0}": "Fixed name: {0}",
-    "Nombre fijo en la red (.local)": "Fixed network name (.local)",
-    "Conectar móvil…": "Connect phone…", "Iniciar con Windows": "Start with Windows",
-    "Permitir la conexión en el firewall": "Allow the connection in the firewall",
-    "Abrir carpeta de datos": "Open data folder", "Salir": "Quit",
-    "Couchpad ya está en marcha.\n\nBusca su icono junto al reloj (puede estar en la flechita ^).":
-        "Couchpad is already running.\n\nLook for its icon next to the clock (it may be under the ^ arrow).",
+    "Conecta tu móvil": "Connect your phone",
+    "Escanea el código con la cámara.\nLos dos en la misma Wi-Fi.": "Scan the code with your camera.\nBoth on the same Wi-Fi.",
+    "Esperando a tu móvil": "Waiting for your phone",
+    "Móvil conectado": "Phone connected",
+    "Couchpad se queda junto al reloj.\nYa puedes cerrar esta ventana.": "Couchpad stays next to the clock.\nYou can close this window.",
+    "Copiar enlace": "Copy link", "¡Copiado!": "Copied!", "Cerrar": "Close",
+    "Iniciar con Windows": "Start with Windows",
+    "Un permiso y listo": "One quick permission",
+    "Windows te preguntará si Couchpad puede\nrecibir a tu móvil. Solo pasa esta vez.": "Windows will ask if Couchpad can let\nyour phone in. It only happens once.",
+    "Permitir": "Allow", "Ahora no": "Not now", "Esperando a Windows": "Waiting for Windows",
+    "¿Dejas entrar a este móvil?": "Let this phone in?",
+    "{0} quiere controlar este PC.\nComprueba que ves el mismo número.": "{0} wants to control this PC.\nCheck that you see the same number.",
+    "Un móvil": "A phone",
+    "Abrir Couchpad": "Open Couchpad", "Salir": "Quit",
     "\n  Couchpad {0} en marcha": "\n  Couchpad {0} is running", "  (MODO SIMULACIÓN)": "  (SIMULATION MODE)",
     "  Abre esto en el móvil (misma Wi-Fi):\n": "  Open this on your phone (same Wi-Fi):\n",
     "  Si no carga, prueba cambiando la IP por: {0}\n": "  If it doesn't load, try this IP instead: {0}\n",
     "  Ctrl+C para cerrar.\n": "  Press Ctrl+C to stop.\n",
-    "\n  El puerto {0} está ocupado: seguramente Couchpad ya está en marcha en segundo plano. No hace falta abrirlo otra vez.\n":
-        "\n  Port {0} is busy: Couchpad is probably already running in the background. No need to open it again.\n",
-    "  También está junto al reloj: clic en su icono para ver el QR. Ctrl+C o cerrar esta ventana lo detiene.\n":
-        "  It's also next to the clock: click its icon to see the QR. Ctrl+C or closing this window stops it.\n",
+    "\n  El puerto {0} está ocupado por otro programa.\n": "\n  Port {0} is in use by another program.\n",
+    "Otro programa está usando el puerto {0}": "Another program is using port {0}",
+    "Ciérralo y vuelve a abrir Couchpad.": "Close it and open Couchpad again.",
 }
 
 
@@ -187,6 +181,9 @@ def load_config():
             changed = True
     if not cfg.get("token"):
         cfg["token"] = secrets.token_urlsafe(9)
+        changed = True
+    if not cfg.get("id"):
+        cfg["id"] = secrets.token_hex(8)                # identidad fija: el móvil reconoce este PC aunque cambie de IP
         changed = True
     if changed:
         save_config(cfg)
@@ -829,8 +826,8 @@ class Session:
                 vol.mute(bool(m["mute"]))
             level, muted = vol.get()
             return {"t": "vol", "level": level, "mute": muted}
-        elif t == "ping":
-            pass
+        elif t == "ping":                                # latido: el móvil sabe así que la conexión sigue viva
+            return {"t": "pong"}
         else:
             raise ValueError(f"mensaje desconocido: {t!r}")
 
@@ -867,6 +864,14 @@ async def manifest(request):
     }, content_type="application/manifest+json")
 
 
+async def font(request):
+    """Las letras de la app van incluidas: la página abre al momento y no depende de internet."""
+    name = request.match_info["name"]
+    if not re.fullmatch(r"[a-z-]+-\d00\.woff2", name) or not (RES / "fonts" / name).is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(RES / "fonts" / name, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+
 async def icon(request):
     return web.FileResponse(RES / "icon.png", headers={"Cache-Control": "max-age=86400"})
 
@@ -881,7 +886,9 @@ async def config(request):
     return web.json_response({
         "version": VERSION,
         "host": socket.gethostname(),
-        "id": request.app["instance"],
+        "id": request.app["cfg"]["id"],
+        "ip": local_ip(),
+        "port": request.app["cfg"]["port"],
         "mdns": namer.host if namer and namer.active else "",
         "screen": request.app["grabber"] is not None,
         "icons": winapi is not None,
@@ -893,9 +900,121 @@ async def config(request):
 
 
 async def ping(request):
-    """Sin datos sensibles: lo usa la página para comprobar si el nombre .local llega a este mismo PC."""
-    return web.json_response({"app": "mando", "id": request.app["instance"]},
-                             headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+    """Sin datos sensibles: el móvil comprueba así qué PC responde en una dirección."""
+    d = {"app": "mando", "id": request.app["cfg"]["id"], "name": socket.gethostname(), "v": VERSION}
+    if is_local(request):
+        d["pid"] = os.getpid()
+    return web.json_response(d, headers={"Cache-Control": "no-store"})
+
+
+def is_local(request):
+    return request.remote in ("127.0.0.1", "::1")
+
+
+def origin_ok(origin):
+    """Solo páginas servidas desde la red de casa (otro Couchpad) pueden leer respuestas; las de internet, no."""
+    try:
+        host = urlsplit(origin).hostname or ""
+        if host == "localhost" or host.endswith(".local"):
+            return True
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+@web.middleware
+async def cors(request, handler):
+    """El móvil puede cambiar de PC sin recargar: la página de un PC habla con los demás de la red."""
+    origin = request.headers.get("Origin", "")
+    try:
+        res = await handler(request)
+    except web.HTTPException as e:
+        if origin and origin_ok(origin):
+            e.headers["Access-Control-Allow-Origin"] = origin
+        raise
+    if origin and origin_ok(origin) and not res.prepared:
+        res.headers["Access-Control-Allow-Origin"] = origin
+        res.headers["Vary"] = "Origin"
+    return res
+
+
+async def peers(request):
+    """Otros PCs con Couchpad en la misma red."""
+    if not token_ok(request):
+        raise web.HTTPUnauthorized()
+    namer = request.app.get("namer")
+    found = await asyncio.get_running_loop().run_in_executor(None, namer.peers) if namer else []
+    return web.json_response({"list": found}, headers={"Cache-Control": "no-store"})
+
+
+class Pairing:
+    """Vincular un móvil sin QR: lo pide el móvil y se acepta en la pantalla del PC."""
+
+    TTL, COOLDOWN = 60, 20
+
+    def __init__(self):
+        self.req, self.quiet_until = None, 0
+
+    def ask(self, name):
+        now = time.time()
+        if now < self.quiet_until or (self.req and self.req["state"] == "wait" and now < self.req["until"]):
+            return None                                  # una petición a la vez, y una pausa si se rechaza
+        self.req = {"rid": secrets.token_urlsafe(16), "code": f"{secrets.randbelow(90) + 10}", "name": name,
+                    "state": "wait", "until": now + self.TTL}
+        return self.req
+
+    def answer(self, rid, ok):
+        if self.req and self.req["rid"] == rid and self.req["state"] == "wait":
+            self.req["state"] = "ok" if ok and time.time() < self.req["until"] else "no"
+            if not ok:
+                self.quiet_until = time.time() + self.COOLDOWN
+
+    def poll(self, rid):
+        r = self.req
+        if not r or not secrets.compare_digest(r["rid"], rid):
+            return "no"
+        if r["state"] == "wait" and time.time() > r["until"]:
+            r["state"] = "no"
+        return r["state"]
+
+
+async def pair_ask(request):
+    origin = request.headers.get("Origin", "")
+    if not origin_ok(origin) or PANEL is None:           # nunca desde una web de internet
+        raise web.HTTPForbidden()
+    try:
+        name = re.sub(r"[^\w .()'-]", "", str((await request.json()).get("name", "")))[:28].strip()
+    except Exception:
+        name = ""
+    pairing = request.app["pairing"]
+    r = pairing.ask(name)
+    if r is None:
+        raise web.HTTPTooManyRequests()
+    log.info("Un móvil pide vincularse (%s, %s)", name or "sin nombre", request.remote)
+    PANEL.ask_pair(name or T("Un móvil"), r["code"], lambda ok: pairing.answer(r["rid"], ok))
+    return web.json_response({"rid": r["rid"], "code": r["code"]})
+
+
+async def pair_poll(request):
+    state = request.app["pairing"].poll(request.query.get("rid", ""))
+    d = {"state": state}
+    if state == "ok":
+        d.update(token=request.app["cfg"]["token"], id=request.app["cfg"]["id"], name=socket.gethostname())
+    return web.json_response(d, headers={"Cache-Control": "no-store"})
+
+
+async def local_cmd(request):
+    """Órdenes entre copias de Couchpad en este mismo PC: enseñar la ventana o cerrarse para actualizar."""
+    if not is_local(request) or request.headers.get("X-Couchpad") != "1":
+        raise web.HTTPForbidden()
+    cmd = request.match_info["cmd"]
+    if cmd == "show" and PANEL is not None:
+        PANEL.show()
+    elif cmd == "quit" and request.app["ctl"].get("quit"):
+        asyncio.get_running_loop().call_later(0.2, request.app["ctl"]["quit"])
+    else:
+        raise web.HTTPNotFound()
+    return web.json_response({"ok": True})
 
 
 async def appicon(request):
@@ -954,13 +1073,22 @@ async def watch_window(ws, winapi):
 
 
 async def ws_handler(request):
-    ws = web.WebSocketResponse(heartbeat=10)
+    ws = web.WebSocketResponse(heartbeat=8)
     await ws.prepare(request)
     if not token_ok(request):
         log.warning("Conexión rechazada (código incorrecto) desde %s", request.remote)
         await ws.close(code=4001, message=b"token")
         return ws
+    # Una sola conexión por móvil: si abre otra (pestaña nueva, reconexión), la anterior se cierra
+    cid, live = request.query.get("c", "")[:40], request.app["live"]
+    if cid:
+        old = live.pop(cid, None)
+        live[cid] = ws
+        if old is not None and not old.closed:
+            asyncio.ensure_future(old.close(code=4002, message=b"replaced"))
     log.info("Móvil conectado: %s", request.remote)
+    if PANEL is not None:
+        PANEL.phone_connected()
     s = Session(request.app["inp"], request.app["cfg"], request.app["winapi"], request.app["volume"], request.app["halo"])
     watcher = asyncio.create_task(watch_window(ws, request.app["winapi"]))
     try:
@@ -976,6 +1104,8 @@ async def ws_handler(request):
     finally:
         watcher.cancel()
         s.release_all()
+        if live.get(cid) is ws:
+            del live[cid]
         log.info("Móvil desconectado: %s", request.remote)
     return ws
 
@@ -1007,18 +1137,36 @@ def mdns_name():
 
 def network_private(ip):
     """True si Windows tiene la red de esa IP como privada o de dominio (en una red pública no se anuncia)."""
-    if not sys.platform == "win32":
+    if sys.platform != "win32":
         return True
-    cmd = (f"$i=(Get-NetIPAddress -IPAddress '{ip}' -ErrorAction Stop).InterfaceIndex;"
-           f"(Get-NetConnectionProfile -InterfaceIndex $i -ErrorAction Stop).NetworkCategory")
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True,
-                           text=True, creationflags=0x08000000, timeout=20)
-        cat = r.stdout.strip().lower()
-        if not cat:
-            log.warning("No se pudo saber el tipo de red (%s)", (r.stderr or "").strip()[:200])
-            return False
-        return cat in ("private", "domainauthenticated", "1", "2")
+        import comtypes
+        import comtypes.client
+        import winreg
+        try:
+            comtypes.CoInitialize()
+        except OSError:
+            pass
+        # adaptador que tiene esa IP
+        guid, base = None, r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                name = winreg.EnumKey(k, i)
+                with winreg.OpenKey(k, name) as sub:
+                    for value in ("DhcpIPAddress", "IPAddress"):
+                        try:
+                            v = winreg.QueryValueEx(sub, value)[0]
+                        except OSError:
+                            continue
+                        if ip == v or (isinstance(v, list) and ip in v):
+                            guid = name.strip("{}").lower()
+        nlm = comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}", dynamic=True)
+        cats = {}
+        for c in nlm.GetNetworkConnections():
+            cats[str(c.GetAdapterId()).strip("{}").lower()] = int(c.GetNetwork().GetCategory())
+        cat = cats.get(guid)
+        log.info("Tipo de red: %s", {0: "pública", 1: "privada", 2: "dominio"}.get(cat, "desconocida"))
+        return cat in (1, 2)
     except Exception as e:
         log.warning("No se pudo saber el tipo de red: %s", e)
         return False
@@ -1036,6 +1184,7 @@ class Namer(threading.Thread):
         self.active = False                              # True mientras se está anunciando
         self.zc = self.info = None
         self.ip = None
+        self.seen, self.browser = set(), None
         self.wake = threading.Event()
 
     @property
@@ -1055,24 +1204,56 @@ class Namer(threading.Thread):
         self.active = False
 
     def _announce(self, ip):
-        from zeroconf import ServiceInfo, Zeroconf
+        from zeroconf import ServiceBrowser, ServiceInfo, Zeroconf
+        # De cero cada vez: tras cambiar de red o suspender el PC, los sockets viejos dejan de oír a los móviles
+        self._stop_announce()
         info = ServiceInfo("_http._tcp.local.", f"Couchpad ({self.name})._http._tcp.local.",
                            addresses=[socket.inet_aton(ip)], port=self.port, server=f"{self.host}.",
-                           properties={"app": "couchpad"})
-        if self.zc is None:
-            self.zc = Zeroconf()
-            self.zc.register_service(info, allow_name_change=True)
-        else:
-            self.zc.update_service(info)
+                           properties={"app": "couchpad", "id": self.cfg["id"], "name": socket.gethostname(), "v": VERSION})
+        self.zc = Zeroconf()
+        self.zc.register_service(info, allow_name_change=True)
+        self.seen = set()
+        self.browser = ServiceBrowser(self.zc, "_http._tcp.local.", self)
         self.info, self.active = info, True
         log.info("Anunciado en la red como %s (%s)", self.host, ip)
+
+    # avisos de ServiceBrowser
+    def add_service(self, zc, type_, name):
+        if name.startswith("Couchpad ("):
+            self.seen.add(name)
+
+    def update_service(self, zc, type_, name):
+        self.add_service(zc, type_, name)
+
+    def remove_service(self, zc, type_, name):
+        self.seen.discard(name)
+
+    def peers(self):
+        """[{id, name, host, ip, port}] de los demás PCs con Couchpad."""
+        zc, out = self.zc, []
+        for name in sorted(self.seen):
+            try:
+                i = zc.get_service_info("_http._tcp.local.", name, timeout=1200) if zc else None
+                if not i:
+                    continue
+                pr = {k.decode(): (v or b"").decode(errors="replace") for k, v in i.properties.items()}
+                if pr.get("app") != "couchpad" or not pr.get("id") or pr["id"] == self.cfg["id"]:
+                    continue
+                addrs = i.parsed_addresses()
+                out.append({"id": pr["id"][:40], "name": pr.get("name", "PC")[:40], "host": (i.server or "").rstrip("."),
+                            "ip": next((a for a in addrs if "." in a), ""), "port": i.port})
+            except Exception as e:
+                log.debug("otro PC (%s): %s", name, e)
+        return out
 
     def refresh(self):
         self.wake.set()
 
     def run(self):
         checked = {}                                     # ip -> (privada, cuándo se comprobó)
+        last = time.time()
         while True:
+            slept, last = time.time() - last > 75, time.time()     # el bucle dura 30 s: si han pasado más, el PC ha dormido
             try:
                 ip = local_ip()
                 want = self.cfg.get("mdns", True) and not ip.startswith("127.")
@@ -1084,7 +1265,7 @@ class Namer(threading.Thread):
                         if not priv:
                             log.info("Red pública o desconocida: no se anuncia el nombre %s", self.host)
                     want = priv
-                if want and (not self.active or ip != self.ip):
+                if want and (not self.active or ip != self.ip or slept):
                     self._announce(ip)
                     self.ip = ip
                 elif not want and self.active:
@@ -1102,20 +1283,10 @@ class Namer(threading.Thread):
 APP_NAME = "Couchpad"
 LEGACY_NAME = "Mando PC"                                # nombre anterior (hasta la 1.1.1)
 NAMER = None                                            # anuncio del nombre .local (si zeroconf está instalado)
+PANEL = None                                            # ventana de Couchpad (panel.py)
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NO_WINDOW = 0x08000000
 IS_WIN = sys.platform == "win32"
-
-
-def message_box(text, yes_no=False):
-    """Aviso nativo de Windows. Con yes_no devuelve True si se pulsa Sí."""
-    if not IS_WIN:
-        log.info("[aviso] %s", text)
-        return False
-    import ctypes
-    flags = (0x04 | 0x20) if yes_no else 0x40           # MB_YESNO|MB_ICONQUESTION  /  MB_ICONINFORMATION
-    flags |= 0x10000 | 0x40000                          # MB_SETFOREGROUND | MB_TOPMOST
-    return ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, flags) == 6
 
 
 def _startup_lnks():
@@ -1173,6 +1344,7 @@ def set_autostart(on):
 
 
 MDNS_RULE = APP_NAME + " mDNS"
+ALLOW_FLAG = "--permitir-red"                           # copia elevada de Couchpad que solo añade las reglas y se cierra
 
 
 def _rule_exists(name):
@@ -1184,61 +1356,61 @@ def _rule_exists(name):
         return True                                     # ante la duda, no molestar
 
 
-def port_rule_ok():
-    return _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
-
-
-def mdns_rule_ok():
-    return not IS_WIN or _rule_exists(MDNS_RULE)
-
-
 def firewall_ok():
-    if not IS_WIN:
-        return True
-    return port_rule_ok() and (NAMER is None or _rule_exists(MDNS_RULE))
+    return not IS_WIN or _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
+
+
+def add_firewall_rules(port):
+    """Ya con permiso de administrador (instalador o copia elevada): deja entrar al móvil por el puerto de Couchpad."""
+    for name, rule in ((APP_NAME, f"protocol=TCP localport={port} profile=private,public,domain"),
+                       (MDNS_RULE, "protocol=UDP localport=5353 profile=private,domain")):
+        for args in (["delete", "rule", f"name={name}"],
+                     ["add", "rule", f"name={name}", "dir=in", "action=allow", *rule.split()]):
+            subprocess.run(["netsh", "advfirewall", "firewall", *args], capture_output=True, creationflags=NO_WINDOW)
 
 
 def request_firewall(port):
-    """Pide permiso de administrador una vez para dejar entrar al móvil por el puerto."""
-    if not IS_WIN:
-        return False
-    import ctypes
-    cmds = []
-    if not port_rule_ok():
-        cmds.append(f'netsh advfirewall firewall add rule name="{APP_NAME}" dir=in action=allow '
-                    f'protocol=TCP localport={port} profile=private,public')
-    if NAMER is not None and not _rule_exists(MDNS_RULE):   # nombre .local: solo en redes privadas
-        cmds.append(f'netsh advfirewall firewall add rule name="{MDNS_RULE}" dir=in action=allow '
-                    f'protocol=UDP localport=5353 profile=private program="{sys.executable}"')
-    if not cmds:
+    """Pide el permiso a Windows una vez. El aviso lleva el nombre y el icono de Couchpad, no los de cmd.exe."""
+    if firewall_ok():
         return True
-    ok = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", "/c " + " & ".join(cmds), None, 0) > 32
-    log.info("Regla del firewall %s", "solicitada" if ok else "rechazada")
-    return ok
+    import ctypes
+    args = f"{ALLOW_FLAG} {port}" if FROZEN else f'"{Path(__file__).resolve()}" {ALLOW_FLAG} {port}'
+    if ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, args, None, 0) <= 32:
+        log.info("Permiso de red rechazado")
+        return False
+    for _ in range(40):
+        time.sleep(0.4)
+        if firewall_ok():
+            log.info("Permiso de red concedido")
+            return True
+    return False
+
+
+def local_call(port, path, post=False):
+    """Habla con otra copia de Couchpad en este PC. None si no responde."""
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method="POST" if post else "GET",
+                                 headers={"X-Couchpad": "1"})
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=2) as r:
+            return json.loads(r.read())
+    except Exception:
+        return None
 
 
 def port_owner(port):
-    """PID y nombre del programa que escucha en el puerto (solo Windows)."""
-    if not IS_WIN:
-        return None, ""
+    """PID de quien escucha en el puerto (para versiones antiguas, que no lo dicen ellas)."""
     try:
         out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True,
                              creationflags=NO_WINDOW, timeout=10).stdout
-        pid = None
         for line in out.splitlines():
-            parts = line.split()
-            if len(parts) >= 5 and parts[1].endswith(f":{port}") and parts[-1].isdigit() and parts[3].upper() in ("LISTENING", "ESCUCHANDO"):
-                pid = int(parts[-1])
-                break
-        if not pid:
-            return None, ""
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True,
-                             creationflags=NO_WINDOW, timeout=10).stdout.strip()
-        name = out.split(",")[0].strip('"') if out.startswith('"') else ""
-        return pid, name
+            p = line.split()
+            if len(p) >= 5 and p[1].endswith(f":{port}") and p[2].endswith(":0") and p[-1].isdigit():
+                return int(p[-1])
     except Exception as e:
         log.warning("No se pudo ver qué usa el puerto %s: %s", port, e)
-        return None, ""
+    return None
 
 
 def autostart_points_elsewhere():
@@ -1254,100 +1426,37 @@ def autostart_points_elsewhere():
 def port_busy(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
+            if IS_WIN:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind(("0.0.0.0", port))
             return False
         except OSError:
             return True
 
 
-def take_over_port(port):
-    """Si el puerto lo tiene otra copia de Couchpad sin icono, ofrece cerrarla. True si se liberó."""
-    pid, name = port_owner(port)
-    me = Path(sys.executable).name.lower()
-    log.info("Puerto %s en uso por %s (PID %s)", port, name or "?", pid)
-    if not pid or pid == os.getpid() or name.lower() not in ("python.exe", "pythonw.exe", "mandopc.exe", "couchpad.exe"):
-        return False
-    if FROZEN and name.lower() == me:
-        return False                                    # es este mismo .exe, ya abierto con su icono
-    if not message_box(T("Hay otra copia de Couchpad funcionando en segundo plano (probablemente una versión antigua, sin icono junto al reloj).\n\n¿La cierro y uso esta?"), yes_no=True):
-        return False
-    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NO_WINDOW)
-    log.info("Copia anterior cerrada (PID %s)", pid)
-    if autostart_points_elsewhere():
-        set_autostart(True)                             # el inicio con Windows pasa a esta copia
-    for _ in range(20):
+def handle_running_copy(port):
+    """Si ya hay un Couchpad en marcha: la misma versión enseña su ventana; una distinta se cierra y sigue esta.
+
+    -> "libre" (seguir), "abierto" (ya estaba, no hay nada que hacer) o "ocupado" (otro programa)."""
+    if not port_busy(port):
+        return "libre"
+    other = local_call(port, "/ping")
+    if not other or other.get("app") != "mando":
+        return "ocupado"
+    if other.get("v") == VERSION and local_call(port, "/local/show", post=True):
+        return "abierto"
+    if not local_call(port, "/local/quit", post=True) and IS_WIN:
+        pid = other.get("pid") or port_owner(port)
+        if pid and pid != os.getpid():
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NO_WINDOW)
+    log.info("Copia anterior (%s) cerrada: sigue la %s", other.get("v", "antigua"), VERSION)
+    for _ in range(40):
         time.sleep(0.25)
-        if not port_owner(port)[0]:
-            return True
-    return False
-
-
-_qr_open = threading.Lock()
-
-
-def show_qr_window(url, others=()):
-    """Ventana con el QR para conectar el móvil (en su propio hilo)."""
-    if not _qr_open.acquire(blocking=False):
-        return                                          # ya está abierta
-
-    def run():
-        try:
-            import tkinter as tk
-            import qrcode
-            from PIL import Image, ImageTk
-            BG, FG, MUT = "#111111", "#F2F2F2", "#9A9A9A"
-            root = tk.Tk()
-            root.title(T("Couchpad · Conectar móvil"))
-            root.configure(bg=BG, padx=28, pady=24)
-            root.resizable(False, False)
-            try:
-                root.iconphoto(True, ImageTk.PhotoImage(Image.open(RES / "icon.png")))
-            except Exception:
-                pass
-            qr = qrcode.QRCode(box_size=10, border=2)
-            qr.add_data(url)
-            img = qr.make_image(fill_color="black", back_color="white")
-            img = getattr(img, "get_image", lambda: img)().convert("RGB").resize((300, 300), Image.NEAREST)
-            photo = ImageTk.PhotoImage(img)
-            font = "Segoe UI" if IS_WIN else "TkDefaultFont"
-            tk.Label(root, text=T("Escanea con la cámara del móvil"), bg=BG, fg=FG,
-                     font=(font, 15, "bold")).pack(pady=(0, 4))
-            tk.Label(root, text=T("El móvil y el PC tienen que estar en la misma red"), bg=BG, fg=MUT,
-                     font=(font, 10)).pack(pady=(0, 14))
-            tk.Label(root, image=photo, bg="white", bd=0).pack()
-            e = tk.Entry(root, font=(font, 10), justify="center", relief="flat", bg="#1E1E1E", fg=FG,
-                         readonlybackground="#1E1E1E", insertbackground=FG)
-            e.insert(0, url)
-            e.configure(state="readonly")
-            e.pack(fill="x", pady=(16, 4), ipady=6)
-            if NAMER is not None and NAMER.active:
-                tk.Label(root, text=T("Nombre fijo: {0}", f"http://{NAMER.host}:{url.split(':')[2].split('/')[0]}"),
-                         bg=BG, fg=MUT, font=(font, 9)).pack()
-            if others:
-                tk.Label(root, text=T("Si no carga, prueba con la IP {0}", T(" o ").join(others)), bg=BG, fg=MUT,
-                         font=(font, 9)).pack()
-            row = tk.Frame(root, bg=BG)
-            row.pack(pady=(14, 0))
-
-            def copy():
-                root.clipboard_clear()
-                root.clipboard_append(url)
-                b1.configure(text=T("¡Copiado!"))
-            b1 = tk.Button(row, text=T("Copiar enlace"), command=copy, relief="flat", bg="#2A2A2A", fg=FG,
-                           activebackground="#3A3A3A", activeforeground=FG, font=(font, 10), padx=16, pady=6)
-            b1.pack(side="left", padx=4)
-            tk.Button(row, text=T("Cerrar"), command=root.destroy, relief="flat", bg=FG, fg=BG,
-                      activebackground="#FFFFFF", font=(font, 10, "bold"), padx=22, pady=6).pack(side="left", padx=4)
-            root.attributes("-topmost", True)
-            root.after(400, lambda: root.attributes("-topmost", False))
-            root.focus_force()
-            root.mainloop()
-        except Exception as ex:
-            log.warning("No se pudo abrir la ventana del QR: %s", ex)
-        finally:
-            _qr_open.release()
-
-    threading.Thread(target=run, daemon=True).start()
+        if not port_busy(port):
+            return "libre"
+    return "ocupado"
 
 
 class ServerThread(threading.Thread):
@@ -1382,32 +1491,6 @@ class ServerThread(threading.Thread):
             self.loop.call_soon_threadsafe(self.loop.stop)
 
 
-def first_run_setup(cfg, url, others):
-    """La primera vez: permiso del firewall, inicio con Windows y QR. Sin consola ni archivos .bat."""
-    port = cfg["port"]
-    changed = False
-    if IS_WIN and not cfg.get("firewall_asked") and not firewall_ok():
-        message_box(T("Para que tu móvil pueda conectarse, Windows te pedirá permiso una sola vez.\n\n"
-                      "Pulsa «Sí» en la siguiente ventana."))
-        request_firewall(port)
-        cfg["firewall_asked"] = cfg["mdns_fw_asked"] = changed = True
-    elif IS_WIN and NAMER is not None and not cfg.get("mdns_fw_asked") and not mdns_rule_ok():
-        message_box(T("Novedad: tu PC ahora tiene un nombre fijo en la red ({0}), así el enlace del móvil "
-                      "ya no deja de funcionar si cambia la IP.\n\nWindows te pedirá permiso una vez para activarlo.", NAMER.host))
-        request_firewall(port)
-        cfg["mdns_fw_asked"] = changed = True
-    if IS_WIN and not cfg.get("autostart_asked") and not autostart_enabled():
-        if message_box(T("¿Quieres que Couchpad se inicie solo al encender el PC?\n\n"
-                         "Puedes cambiarlo cuando quieras desde su icono, junto al reloj."), yes_no=True):
-            set_autostart(True)
-        cfg["autostart_asked"] = changed = True
-    if not cfg.get("welcomed"):
-        show_qr_window(url, others)
-        cfg["welcomed"] = changed = True
-    if changed:
-        save_config(cfg)
-
-
 def heal_autostart():
     """Si "Iniciar con Windows" está activo pero apunta a otra copia o ruta (p. ej. un .exe movido), lo corrige."""
     if not (IS_WIN and FROZEN):
@@ -1421,54 +1504,31 @@ def heal_autostart():
         log.warning("No se pudo revisar el inicio con Windows: %s", e)
 
 
-def run_tray(cfg, url, others, on_quit):
+def run_tray(on_quit):
     import pystray
     from PIL import Image
-    fw = {"ok": firewall_ok()}
 
-    def qr(icon, item):
-        show_qr_window(url, others)
-
-    def toggle_autostart(icon, item):
-        set_autostart(not autostart_enabled())
-
-    def toggle_mdns(icon, item):
-        cfg["mdns"] = not cfg.get("mdns", True)
-        save_config(cfg)
-        NAMER.refresh()
-
-    def fix_firewall(icon, item):
-        request_firewall(cfg["port"])
-        time.sleep(3)
-        fw["ok"] = firewall_ok()
-        icon.update_menu()
-
-    def open_data(icon, item):
-        os.startfile(DATA) if IS_WIN else None
-
-    def quit_(icon, item):
+    def quit_(icon, item=None):
         icon.visible = False
         icon.stop()
         on_quit()
 
     menu = pystray.Menu(
-        pystray.MenuItem(f"Couchpad {VERSION}", None, enabled=False),
-        pystray.MenuItem(T("Conectar móvil…"), qr, default=True),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem(T("Iniciar con Windows"), toggle_autostart, checked=lambda item: autostart_enabled()),
-        pystray.MenuItem(T("Nombre fijo en la red (.local)"), toggle_mdns, checked=lambda item: cfg.get("mdns", True),
-                         visible=NAMER is not None),
-        pystray.MenuItem(T("Permitir la conexión en el firewall"), fix_firewall, visible=lambda item: not fw["ok"]),
-        pystray.MenuItem(T("Abrir carpeta de datos"), open_data),
+        pystray.MenuItem(T("Abrir Couchpad"), lambda icon, item: PANEL.show(), default=True),
+        pystray.MenuItem(T("Iniciar con Windows"), lambda icon, item: set_autostart(not autostart_enabled()),
+                         checked=lambda item: autostart_enabled()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(T("Salir"), quit_),
     )
-    host = url.split("//", 1)[1].split("/", 1)[0]
-    icon = pystray.Icon("Couchpad", Image.open(RES / "icon.png"), f"Couchpad · {host}", menu)
-    icon.run(setup=lambda ic: (setattr(ic, "visible", True), first_run_setup(cfg, url, others)))
+    icon = pystray.Icon("Couchpad", Image.open(RES / "icon.png"), "Couchpad", menu)
+    return icon, quit_
 
 
 def main():
+    global PANEL, NAMER
+    if ALLOW_FLAG in sys.argv:                           # copia elevada: añade las reglas del firewall y termina
+        add_firewall_rules(int(sys.argv[sys.argv.index(ALLOW_FLAG) + 1]))
+        return
     # Sin consola (.exe o arranque automático con pythonw): el registro va a mando.log
     handlers = None
     if FROZEN or sys.stdout is None or sys.stderr is None:
@@ -1512,7 +1572,8 @@ def main():
     if simulate:
         inp = DryInput()
 
-    app = web.Application()
+    app = web.Application(middlewares=[cors])
+    app["live"], app["pairing"], app["ctl"] = {}, Pairing(), {}
     volume = None
     if sys.platform == "win32" and not simulate:
         try:
@@ -1527,12 +1588,15 @@ def main():
     app.router.add_get("/config", config)
     app.router.add_get("/manifest.webmanifest", manifest)
     app.router.add_get("/icon.png", icon)
+    app.router.add_get("/fonts/{name}", font)
     app.router.add_get("/appicon/{name}", appicon)
     app.router.add_get("/screen", screen)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/ping", ping)
-    app["instance"] = secrets.token_hex(8)
-    global NAMER
+    app.router.add_get("/peers", peers)
+    app.router.add_post("/pair", pair_ask)
+    app.router.add_get("/pair", pair_poll)
+    app.router.add_post("/local/{cmd}", local_cmd)
     app["namer"] = None
     try:
         import zeroconf  # noqa: F401
@@ -1576,25 +1640,50 @@ def main():
             web.run_app(app, host="0.0.0.0", port=cfg["port"], print=None, access_log=None)
         except OSError as e:
             log.error("No se pudo abrir el puerto %s: ¿ya hay otro Couchpad en marcha? (%s)", cfg["port"], e)
-            print(T("\n  El puerto {0} está ocupado: seguramente Couchpad ya está en marcha"
-                    " en segundo plano. No hace falta abrirlo otra vez.\n", cfg["port"]))
+            print(T("\n  El puerto {0} está ocupado por otro programa.\n", cfg["port"]))
         return
 
-    print(T("  También está junto al reloj: clic en su icono para ver el QR. Ctrl+C o cerrar esta ventana lo detiene.\n"))
-    if port_busy(cfg["port"]):
-        take_over_port(cfg["port"])                     # otra copia sin icono: ofrecer cerrarla
-    srv = ServerThread(app, cfg["port"])
+    from panel import Panel
+    port = cfg["port"]
+    PANEL = Panel(lambda: f"http://{local_ip()}:{port}/?k={cfg['token']}", T, RES, get_autostart=autostart_enabled,
+                  set_autostart=set_autostart, windows=IS_WIN)
+
+    state = handle_running_copy(port)
+    if state == "abierto":
+        return
+    if state == "ocupado":
+        log.error("El puerto %s lo usa otro programa", port)
+        PANEL.show_error(T("Otro programa está usando el puerto {0}", port), T("Ciérralo y vuelve a abrir Couchpad."))
+        PANEL.wait_closed()
+        return
+    first = not cfg.get("welcomed")
+    if "--autoinicio" in sys.argv:                       # casilla marcada en el instalador
+        set_autostart(True)
+    # El permiso va antes de abrir el puerto: así Windows no saca además su propio aviso del firewall
+    if IS_WIN and not cfg.get("firewall_asked") and not firewall_ok():
+        PANEL.ask_firewall(lambda: request_firewall(port))
+        cfg["firewall_asked"] = True
+        save_config(cfg)
+
+    srv = ServerThread(app, port)
     srv.start()
     srv.ready.wait(15)
     if srv.error:
-        log.error("Puerto %s ocupado: Couchpad ya está en marcha (%s)", cfg["port"], srv.error)
-        message_box(T("Couchpad ya está en marcha.\n\nBusca su icono junto al reloj (puede estar en la flechita ^)."))
+        log.error("No se pudo abrir el puerto %s: %s", port, srv.error)
         return
     heal_autostart()
+    if first:
+        cfg["welcomed"] = True
+        save_config(cfg)
+    if first or "--ventana" in sys.argv:
+        PANEL.show()
     try:
-        run_tray(cfg, url, others, srv.stop)
+        tray_icon, quit_ = run_tray(srv.stop)
+        app["ctl"]["quit"] = lambda: threading.Thread(target=quit_, args=(tray_icon,), daemon=True).start()
+        tray_icon.run()
     except Exception as e:                              # sin escritorio disponible: seguir sin icono
         log.warning("No se pudo mostrar el icono (%s); sigue funcionando sin él", e)
+        app["ctl"]["quit"] = srv.stop
         try:
             srv.join()
         except KeyboardInterrupt:

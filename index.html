@@ -9,9 +9,14 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:"Instrument Sans";font-weight:400;font-display:swap;src:url(/fonts/instrument-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-weight:500;font-display:swap;src:url(/fonts/instrument-sans-500.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-weight:600;font-display:swap;src:url(/fonts/instrument-sans-600.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:400;font-display:swap;src:url(/fonts/figtree-400.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:500;font-display:swap;src:url(/fonts/figtree-500.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:600;font-display:swap;src:url(/fonts/figtree-600.woff2) format("woff2")}
+@font-face{font-family:"Figtree";font-weight:700;font-display:swap;src:url(/fonts/figtree-700.woff2) format("woff2")}
 /* ================================================================ temas */
 :root, [data-theme="dark"]{
   --app-bg:#050505; --text:#F2F2F2; --muted:#9A9A9A; --faint:#4A4A4A;
@@ -86,12 +91,36 @@ svg{flex:none;display:block}
 body.dialing #app > :not(#dial){opacity:.3}
 
 header{flex:none;display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 2px 0 6px}
-#status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 0;border:0;background:transparent;font-size:13px;color:var(--muted);min-width:0;touch-action:manipulation}
+#statusText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#statusChev{display:flex;transition:transform .2s}
+#status[aria-expanded="true"] #statusChev{transform:rotate(180deg)}
+/* ---------------- lista de PCs */
+#pcs{position:fixed;z-index:28;left:12px;width:min(320px,calc(100vw - 24px));max-height:70dvh;overflow-y:auto;padding:8px;border-radius:28px;background:var(--sheet-bg);border:1px solid var(--sheet-border);
+  box-shadow:0 18px 50px rgba(0,0,0,.45);transform-origin:24px 0;transform:scale(.92) translateY(-6px);opacity:0;visibility:hidden;transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .16s,visibility .25s}
+#pcs.open{transform:none;opacity:1;visibility:visible}
+#pcs button{border:0;background:transparent;color:var(--text)}
+.pc{display:flex;align-items:center;border-radius:20px}
+.pc.cur{background:var(--btn-active)}
+.pcgo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:20px;text-align:left;touch-action:manipulation}
+.pcgo:active{background:var(--btn-active)}
+.pcgo svg{color:var(--icon)}
+.pcn{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pcn b{font:600 15px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcn small{font-size:12px;color:var(--muted);line-height:1.35}
+.pcn small.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dot);margin-right:6px}
+.pc.off .pcgo svg,.pc.off .pcn b{opacity:.55}
+.pccode{font:700 22px var(--font);padding:0 4px}
+.pchint{padding:10px 12px 8px;font-size:12px;line-height:1.45;color:var(--muted)}
+[data-theme="aero"] #pcs{background:#F4FBFE}
+[data-theme="xp"] #pcs{border-radius:6px;border:3px solid #0055E5}
+[data-theme="xp"] .pc,[data-theme="xp"] .pcgo{border-radius:3px}
 #dot{width:9px;height:9px;border-radius:50%;background:#E5484D;flex:none}
 #dot.on{background:var(--dot)}
 .hbtns{display:flex;align-items:center}
 body.fs #btnFs,body.nofs #btnFs{display:none}
 [data-theme="xp"] #status,[data-theme="xp"] header .ib svg{color:#FFFFFF;text-shadow:1px 1px 1px rgba(0,0,0,.5)}
+body.tut #status{pointer-events:none}
 
 .btn{display:flex;align-items:center;justify-content:center;border:var(--btn-border);background:var(--btn-bg);color:var(--btn-fg);box-shadow:var(--btn-shadow);border-radius:var(--btn-r);touch-action:manipulation}
 .btn svg{color:var(--icon)}
@@ -290,6 +319,7 @@ select{width:100%;height:44px;border-radius:999px;border:1px solid var(--input-b
 .sstrip.act i{background:#F2F2F2}
 .sdock{flex:none;display:flex;flex-direction:column;gap:8px}
 #ssmart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#ssmart[hidden]{display:none}
 #ssmart .btn{height:50px}
 .srow{display:flex;gap:8px}
 .srow #sdial{flex:1}
@@ -378,7 +408,8 @@ select{width:100%;height:44px;border-radius:999px;border:1px solid var(--input-b
 
 
 /* ---------------- trackpad ajustable: barra para encogerlo y acercar todo al pulgar */
-#reach{flex:none;height:var(--reach,0px)}
+/* el hueco va bajo la barra superior: el estado y los ajustes no se mueven */
+#reach{flex:none;height:var(--reach,0px);margin-top:-8px}
 #hint{display:none}
 #grip{position:absolute;left:50%;top:0;width:110px;height:32px;margin-left:-55px;z-index:3;border:0;background:transparent;display:flex;align-items:center;justify-content:center;touch-action:none}
 #grip i{display:block;width:40px;height:5px;border-radius:5px;background:var(--faint);opacity:.55;transition:width .2s,opacity .2s,background .2s}
@@ -477,14 +508,14 @@ body.tut #winflow{z-index:97} body.tut #kbdchip{z-index:97} body.tut #toast,body
   <span class="floaty" style="left:90%;width:9px;height:9px;--t:17s;--d:-7s;--x:-15px"></span>
 </div>
 <div id="app">
-  <div id="reach"></div>
   <header>
-    <div id="status"><span id="dot"></span><span id="statusText">Conectando…</span></div>
+    <button id="status" aria-haspopup="true" aria-expanded="false"><span id="dot"></span><span id="statusText">Conectando…</span><span id="statusChev"></span></button>
     <div class="hbtns">
       <button class="ib" id="btnFs" aria-label="Pantalla completa"></button>
       <button class="ib" id="btnSettings" aria-label="Ajustes"></button>
     </div>
   </header>
+  <div id="reach"></div>
 
   <section id="card">
     <div class="wintop">
@@ -525,9 +556,6 @@ body.tut #winflow{z-index:97} body.tut #kbdchip{z-index:97} body.tut #toast,body
   <div class="shead">
     <button class="ib" id="scrBack" aria-label="Volver al mando"></button>
     <div id="scrTitle"><span id="scrIcon"></span><span id="scrName">Pantalla del PC</span></div>
-    <button class="ib" id="scrCopy" aria-label="Copiar"></button>
-    <button class="ib" id="scrPaste" aria-label="Pegar"></button>
-    <button class="ib" id="scrFit" aria-label="Ajustar a la pantalla"></button>
     <button class="ib" id="scrDesk" aria-label="Escritorio"></button>
   </div>
   <div class="smid">
@@ -551,6 +579,7 @@ body.tut #winflow{z-index:97} body.tut #kbdchip{z-index:97} body.tut #toast,body
   <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="ib" id="sheetClose" aria-label="Cerrar"></button></div>
   <div id="sheetBody"></div>
 </div>
+<div id="pcs"></div>
 <div id="tip"></div>
 <div id="toast" role="status"></div>
 
@@ -567,7 +596,7 @@ const $ = s => document.querySelector(s);
   } catch(e){}
   q.delete("m"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
 })();
-const VERSION = "1.4.1";
+const VERSION = "1.5";
 
 /* ================================================================ iconos */
 const ICON = {
@@ -642,6 +671,11 @@ document.documentElement.lang = LANG;
 const EN = {
 "Conectando…": "Connecting…",
 "Conectado": "Connected",
+"Buscando…": "Looking…", "Disponible": "Available", "Apagado o en otra red": "Off or on another network", "Toca para vincularlo": "Tap to pair",
+"Acepta en ese PC si ves este número": "Accept on that PC if you see this number", "No responde. Inténtalo otra vez": "No answer. Try again",
+"Espera un momento y vuelve a probar": "Wait a moment and try again", "No se ha aceptado. Toca para repetir": "Not accepted. Tap to try again",
+"{0} vinculado": "{0} paired", "Olvidar {0}": "Forget {0}", "Abre Couchpad en otro PC de esta Wi-Fi y aparecerá aquí.": "Open Couchpad on another PC on this Wi-Fi and it will show up here.",
+"Abierto en otra pestaña. Toca para usarlo aquí": "Open in another tab. Tap to use it here",
 "Sin conexión, reintentando…": "Offline, retrying…",
 "Código incorrecto: escanea de nuevo el QR del PC": "Wrong code: scan the QR on your PC again",
 "Conectado a {0}": "Connected to {0}",
@@ -852,25 +886,60 @@ matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", applyTh
 let toastT;
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
 
-/* ================================================================ conexión */
+/* ================================================================ PCs vinculados */
+// La página viene de un PC ("casa"), pero puede manejar cualquier otro Couchpad de la red sin recargar.
 const qs = new URLSearchParams(location.search);
-let token = qs.get("k") || load("mando.token") || "";
-if (qs.get("k")) save("mando.token", token);
-let ws = null, retry = 0, fatal = false, wasOn = false, CFG = {apps:[], shortcuts:[], host:"", screen:false};
+let homeTok = load("mando.token") || "";
+let PCS = load("mando.pcs") || {};                       // id -> {id, name, host, ip, port, token} de los demás
+let curId = load("mando.pc") || "";                      // "" = el PC que sirve esta página
+if (qs.get("k") && qs.get("k") !== homeTok){ homeTok = qs.get("k"); save("mando.token", homeTok); curId = ""; save("mando.pc", ""); }   // QR nuevo
+if (!PCS[curId]) curId = "";
+let CID = load("mando.cid");                             // identifica a este móvil: el PC solo le guarda una conexión
+if (!CID){ CID = Math.random().toString(36).slice(2) + Date.now().toString(36); save("mando.cid", CID); }
+const homeInfo = load("mando.home") || {};               // {id, name, ip, port} de casa, para llegar por IP si falla el nombre
+let token = curId ? PCS[curId].token : homeTok;
+const uniq = a => [...new Set(a.filter(Boolean))];
+function addrs(pc){                                      // direcciones por las que se puede llegar, de mejor a peor
+  if (pc) return uniq([pc.ip && `${pc.ip}:${pc.port}`, pc.host && `${pc.host}:${pc.port}`]);
+  return uniq([location.host, homeInfo.ip && `${homeInfo.ip}:${homeInfo.port}`]);
+}
+let addrI = 0;
+const addr = () => { const l = addrs(PCS[curId]); return l[addrI % l.length]; };
+const api = (path, q = "") => `http://${addr()}${path}?k=${encodeURIComponent(token)}${q}`;
+async function getJson(url, ms = 3000, opt = {}){        // nunca se queda esperando para siempre
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, {cache:"no-store", signal:ctl.signal, ...opt}); if (!r.ok) throw Object.assign(new Error("http"), {status:r.status}); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+/* ================================================================ conexión */
+const NOCFG = {apps:[], shortcuts:[], host:"", screen:false};
+let ws = null, fails = 0, fatal = false, wasOn = false, CFG = NOCFG, retryT = null, shakeT = null, slowT = null, lastRx = 0, lastTx = 0, outbox = [];
+const HANDSHAKE = 2500, BEAT = 1200, DEAD = 3200;
 
 function setStatus(txt, on){ $("#statusText").textContent = txt; $("#dot").classList.toggle("on", !!on); }
-// Una sola conexión a la vez: los avisos de una conexión vieja se ignoran y no lanzan reintentos
-let retryT = null;
+function drop(){                                         // olvida la conexión actual; sus avisos ya no cuentan
+  const old = ws; ws = null; clearTimeout(shakeT); clearTimeout(retryT); retryT = null;
+  if (old) try { old.close(); } catch(e){}
+}
 function connect(){
-  if (fatal) return;
-  clearTimeout(retryT); retryT = null;
-  if (ws && ws.readyState <= 1) return;                // ya hay una conectada o conectándose
-  setStatus(tr("Conectando…"), false);
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const sock = new WebSocket(`${proto}://${location.host}/ws?k=${encodeURIComponent(token)}`);
-  ws = sock;
-  sock.onopen = () => { if (sock !== ws) return; retry = 0; wasOn = true; setStatus(tr("Conectado"), true); loadConfig(); if (S.halo) send({t:"halo", on:true}); };
-  sock.onmessage = e => { if (sock !== ws) return; try {
+  if (fatal || document.hidden) return;
+  if (ws && ws.readyState === 1) return;
+  if (ws && ws.readyState === 0 && performance.now() - ws.t0 < HANDSHAKE) return;
+  drop();
+  clearTimeout(slowT); slowT = setTimeout(() => { if (!ws || ws.readyState !== 1) setStatus(tr(fails > 2 ? "Sin conexión, reintentando…" : "Conectando…"), false); }, 350);
+  const sock = new WebSocket(`ws://${addr()}/ws?k=${encodeURIComponent(token)}&c=${encodeURIComponent(CID)}`);
+  sock.t0 = performance.now(); ws = sock;
+  shakeT = setTimeout(() => { if (sock === ws && sock.readyState === 0) lost(); }, HANDSHAKE);   // colgada: probar otra vez
+  sock.onopen = () => {
+    if (sock !== ws) return;
+    clearTimeout(shakeT); clearTimeout(slowT); wasOn = true; lastRx = performance.now();
+    setStatus(CFG.host ? tr("Conectado") + " · " + CFG.host : tr("Conectado"), true); loadConfig();
+    if (S.halo) send({t:"halo", on:true});
+    const now = performance.now(), q = outbox; outbox = [];
+    for (const [t, o] of q) if (now - t < 1500) send(o);
+  };
+  sock.onmessage = e => { if (sock !== ws) return; lastRx = performance.now(); fails = 0; try {
     const m = JSON.parse(e.data);
     if (m.t === "win") setWindow(m);
     else if (m.t === "wins") wfSet(m.list || []);
@@ -879,23 +948,144 @@ function connect(){
   } catch(err){} };
   sock.onclose = e => {
     if (sock !== ws) return;
-    if (e.code === 4001){ fatal = true; setStatus(tr("Código incorrecto: escanea de nuevo el QR del PC"), false); return; }
-    if (wasOn){ wasOn = false; buzz(HAP.error); }
-    setStatus(tr("Sin conexión, reintentando…"), false);
-    retryT = setTimeout(connect, Math.min(4000, 400 * (++retry)));
+    if (e.code === 4001){ drop(); fatal = true; setStatus(tr("Código incorrecto: escanea de nuevo el QR del PC"), false); return; }
+    if (e.code === 4002){ drop(); wasOn = false; setStatus(tr("Abierto en otra pestaña. Toca para usarlo aquí"), false); return; }
+    lost();
   };
 }
-function send(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function lost(){
+  drop(); addrI++; fails++;
+  if (wasOn){ wasOn = false; if (!document.hidden) buzz(HAP.error); }
+  setStatus(tr(fails > 2 ? "Sin conexión, reintentando…" : "Conectando…"), false);
+  retryT = setTimeout(connect, Math.min(3000, 150 * 2 ** Math.min(fails, 5)));
+}
+// Órdenes sueltas que se pueden guardar un momento mientras vuelve la conexión
+const KEEP = new Set(["k", "c", "tv", "txt", "vol"]);
+function send(o){
+  if (ws && ws.readyState === 1){ ws.send(JSON.stringify(o)); return; }
+  if (KEEP.has(o.t) && outbox.length < 12) outbox.push([performance.now(), o]);
+  connect();
+}
 const sendKeys = keys => send({t:"k", k: keys.split("+")});
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && (!ws || ws.readyState > 1)) { retry = 0; connect(); }
-});
-function loadConfig(){
-  fetch(`/config?k=${encodeURIComponent(token)}`).then(r => r.json()).then(c => {
+// Latido: una Wi-Fi que se duerme deja la conexión "abierta" pero muerta. Si el PC no contesta, se rehace.
+setInterval(() => {
+  if (document.hidden || !ws || ws.readyState !== 1) return;
+  const quiet = performance.now() - lastRx;
+  if (quiet > DEAD) lost(); else if (quiet > BEAT * .8) ws.send('{"t":"ping"}');
+}, BEAT);
+// En segundo plano no se deja nada abierto: al volver se conecta de cero, sin restos de antes
+function pause(){ drop(); clearTimeout(slowT); wasOn = false; outbox = []; }
+function resume(){ if (document.hidden) return; fails = 0; if (!ws || ws.readyState !== 1){ addrI = 0; connect(); } }
+document.addEventListener("visibilitychange", () => document.hidden ? pause() : resume());
+addEventListener("pagehide", pause);
+addEventListener("pageshow", resume);
+addEventListener("focus", resume);
+addEventListener("online", resume);
+document.addEventListener("touchstart", () => { if (!ws) connect(); }, {capture:true, passive:true});
+function loadConfig(tries = 0){
+  const id = curId;
+  getJson(api("/config")).then(c => {
+    if (id !== curId) return;
     CFG = c;
     if (c.host) setStatus(tr("Conectado") + " · " + c.host, true);
-    tryFixedName();
-  }).catch(() => {});
+    if (!curId) save("mando.home", Object.assign(homeInfo, {id:c.id, name:c.host, host:c.mdns || homeInfo.host || "", ip:c.ip, port:c.port}));
+    else if (c.id === curId){ Object.assign(PCS[curId], {name:c.host, ip:c.ip, port:c.port, host:c.mdns || PCS[curId].host}); save("mando.pcs", PCS); }
+    if (!curId) tryFixedName();
+  }).catch(() => { if (tries < 3 && ws && ws.readyState === 1) setTimeout(() => loadConfig(tries + 1), 600); });
+}
+
+/* ================================================================ cambiar de PC */
+const PCM = {open:false, up:{}, found:[], pair:null, seq:0};
+function switchPc(id){
+  closePcs();
+  if (id === curId && ws && ws.readyState === 1) return;
+  curId = id; save("mando.pc", id); token = id ? PCS[id].token : homeTok;
+  addrI = 0; fails = 0; fatal = false; wasOn = false; CFG = NOCFG; badIcons.clear(); lastCardKey = null; VOL.level = null; VOL.mute = false; CARET = false;
+  onCaret(false); if (SV.open) closeScreen();
+  setWindow({}); drop(); setStatus(tr("Conectando…"), false); connect(); buzz(HAP.select);
+}
+async function reach(pc, id){                            // ¿responde? y ¿es él? Prueba todas sus direcciones a la vez
+  try {
+    return await Promise.any(addrs(pc).map(async a => { const d = await getJson(`http://${a}/ping`, 1800); if (id && d.id !== id) throw 0; return a; }));
+  } catch(e){ return null; }
+}
+async function refreshPcs(){
+  const n = ++PCM.seq, still = () => PCM.open && n === PCM.seq;
+  const all = [["", null, homeInfo.id], ...Object.values(PCS).map(p => [p.id, p, p.id])];
+  all.forEach(async ([id, pc, want]) => { const a = await reach(pc, want); if (still()){ PCM.up[id] = !!a; renderPcs(); } });
+  // PCs nuevos: los ve cualquiera de los que ya están vinculados
+  const ask = async () => { try {
+    const d = await getJson(api("/peers"), 5000); if (!still()) return;
+    PCM.found = d.list.filter(p => p.id !== homeInfo.id && !PCS[p.id]);
+    for (const p of d.list) if (PCS[p.id]) Object.assign(PCS[p.id], {name:p.name, host:p.host, ip:p.ip || PCS[p.id].ip, port:p.port});
+    save("mando.pcs", PCS); renderPcs();
+  } catch(e){} };
+  await ask(); if (still()) setTimeout(() => still() && ask(), 2500);
+}
+function pcRow({id, name, sub, on, cur, off, icon, code, go, del}){
+  const row = document.createElement("div"); row.className = "pc" + (cur ? " cur" : "") + (off ? " off" : "");
+  const b = document.createElement("button"); b.className = "pcgo"; b.innerHTML = svg(icon || "desk", 22) + `<span class="pcn"><b></b><small></small></span>`;
+  b.querySelector("b").textContent = name; const sm = b.querySelector("small"); sm.textContent = sub; sm.classList.toggle("on", !!on);
+  if (cur) b.setAttribute("aria-current", "true");
+  if (code){ const c = document.createElement("span"); c.className = "pccode"; c.textContent = code; b.appendChild(c); }
+  onTap(b, go); row.appendChild(b);
+  if (del){ const x = document.createElement("button"); x.className = "ib"; x.innerHTML = svg("close", 18, 2.2); x.setAttribute("aria-label", tr("Olvidar {0}", name)); onTap(x, del); row.appendChild(x); }
+  return row;
+}
+function renderPcs(){
+  const box = $("#pcs"); box.innerHTML = "";
+  const state = id => {
+    if (id === curId && ws && ws.readyState === 1) return {sub:tr("Conectado"), on:true};
+    return PCM.up[id] === undefined ? {sub:tr("Buscando…")} : PCM.up[id] ? {sub:tr("Disponible"), on:true} : {sub:tr("Apagado o en otra red"), off:true};
+  };
+  const mine = [{id:"", name:homeInfo.name || CFG.host || location.hostname}, ...Object.values(PCS).sort((a, b) => a.name.localeCompare(b.name))];
+  for (const p of mine){
+    const st = state(p.id);
+    box.appendChild(pcRow({id:p.id, name:p.name, ...st, cur:p.id === curId, go:() => switchPc(p.id),
+      del:p.id && p.id !== curId && st.off ? () => { delete PCS[p.id]; save("mando.pcs", PCS); renderPcs(); } : null}));
+  }
+  for (const p of PCM.found){
+    const w = PCM.pair && PCM.pair.id === p.id ? PCM.pair : null;
+    box.appendChild(pcRow({id:p.id, name:p.name, icon:"plus", sub:w ? (w.msg || tr("Acepta en ese PC si ves este número")) : tr("Toca para vincularlo"), code:w && w.code, go:() => pairPc(p)}));
+  }
+  if (!Object.keys(PCS).length && !PCM.found.length){
+    const h = document.createElement("div"); h.className = "pchint"; h.textContent = tr("Abre Couchpad en otro PC de esta Wi-Fi y aparecerá aquí."); box.appendChild(h);
+  }
+}
+async function pairPc(p){
+  if (PCM.pair && !PCM.pair.msg) return;
+  const w = PCM.pair = {id:p.id}; renderPcs();
+  const fail = m => { if (PCM.pair === w){ w.code = ""; w.msg = m; renderPcs(); buzz(HAP.warn); } };
+  const base = await reach(p, p.id); if (!base) return fail(tr("No responde. Inténtalo otra vez"));
+  const model = (navigator.userAgent.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/) || [])[1] || (/iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : "");
+  let r;
+  try { r = await getJson(`http://${base}/pair`, 4000, {method:"POST", body:JSON.stringify({name:model === "K" ? "" : model})}); }
+  catch(e){ return fail(tr(e.status === 429 ? "Espera un momento y vuelve a probar" : "No responde. Inténtalo otra vez")); }
+  w.code = r.code; renderPcs();
+  for (let i = 0; i < 62; i++){
+    await sleep(1000);
+    let d; try { d = await getJson(`http://${base}/pair?rid=${encodeURIComponent(r.rid)}`, 3000); } catch(e){ continue; }
+    if (d.state === "ok"){
+      PCS[d.id] = {id:d.id, name:d.name, host:p.host, ip:p.ip, port:p.port, token:d.token}; save("mando.pcs", PCS);
+      PCM.found = PCM.found.filter(f => f.id !== d.id); PCM.pair = null; switchPc(d.id); toast(tr("{0} vinculado", d.name)); return;
+    }
+    if (d.state === "no") break;
+  }
+  fail(tr("No se ha aceptado. Toca para repetir"));
+}
+function openPcs(){
+  const r = $("#status").getBoundingClientRect(), box = $("#pcs");
+  box.style.top = (r.bottom + 4) + "px"; box.style.left = Math.max(12, Math.min(r.left - 6, innerWidth - 332)) + "px";
+  PCM.open = true; PCM.up = {}; if (PCM.pair && PCM.pair.msg) PCM.pair = null;
+  renderPcs(); box.classList.add("open"); $("#status").setAttribute("aria-expanded", "true"); buzz(HAP.open); refreshPcs();
+}
+function closePcs(){ PCM.open = false; $("#pcs").classList.remove("open"); $("#status").setAttribute("aria-expanded", "false"); }
+function initPcs(){
+  $("#statusChev").innerHTML = svg("chevdown", 14, 2.4);
+  $("#status").addEventListener("click", () => PCM.open ? closePcs() : openPcs());
+  const outside = e => { if (PCM.open && !e.target.closest("#pcs, #status")) closePcs(); };
+  document.addEventListener("touchstart", outside, {capture:true, passive:true}); document.addEventListener("mousedown", outside, true);
+  addEventListener("keydown", e => { if (e.key === "Escape") closePcs(); });
 }
 
 // Nombre fijo: si la página se abrió por IP y el PC se anuncia como <nombre>.local, se salta allí
@@ -914,7 +1104,7 @@ async function tryFixedName(){
   const keep = {};
   try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (/^mando\./.test(k) && k !== "mando.token") keep[k] = localStorage.getItem(k); } } catch(e){}
   const m = btoa(unescape(encodeURIComponent(JSON.stringify(keep))));
-  location.replace(`${base}/?k=${encodeURIComponent(token)}&m=${encodeURIComponent(m)}`);
+  location.replace(`${base}/?k=${encodeURIComponent(homeTok)}&m=${encodeURIComponent(m)}`);
 }
 
 /* ================================================================ bucle de envío (un mensaje por frame) */
@@ -1015,7 +1205,7 @@ function setAppIcon(c){
   img.onload = () => { if (WIN.exe !== exe) return; box.classList.add("real"); box.innerHTML = ""; box.appendChild(img); syncScrTitle(); };
   img.onerror = () => { badIcons.add(exe); if (WIN.exe === exe) fallback(); };
   fallback();                                   // mientras carga, el icono genérico
-  img.src = `/appicon/${encodeURIComponent(exe)}?k=${encodeURIComponent(token)}`;
+  img.src = api(`/appicon/${encodeURIComponent(exe)}`);
 }
 let lastCardKey = null;
 function renderCard(){
@@ -1032,7 +1222,10 @@ function renderCard(){
   $("#card").classList.toggle("desk", c.cat === "desktop");
   syncScrTitle();
   renderSmart($("#smart"), c.set);
-  renderSmart($("#ssmart"), c.set);
+  // Sobre la pantalla solo salen los controles que no se pueden tocar en ella: vídeo, música y diapositivas
+  const useful = ["media", "webmedia", "stremio", "slides"].includes(c.set);
+  $("#ssmart").hidden = !useful;
+  if (useful) renderSmart($("#ssmart"), c.set);
 }
 function renderSmart(box, set){
   if (!box || box.dataset.set === set) return;
@@ -1393,7 +1586,7 @@ function tvIcon(it){
     box.className = "ti letter"; box.style.background = `hsl(${hue} 55% 42%)`; box.textContent = n.charAt(0).toUpperCase();
   };
   let src = null;
-  if (it.kind === "browser") src = CFG.icons && CFG.browser ? `/appicon/browser?k=${encodeURIComponent(token)}` : null;
+  if (it.kind === "browser") src = CFG.icons && CFG.browser ? api("/appicon/browser") : null;
   else { try { src = `https://www.google.com/s2/favicons?sz=128&domain=${new URL(it.url).hostname}`; } catch(e){} }
   if (!src){
     if (it.kind === "browser"){ box.style.background = "transparent"; box.innerHTML = svg("globe", 30); } else letter();
@@ -1568,7 +1761,11 @@ function openKeyboard(){
       const b = document.createElement("button"); b.className = "btn"; b.textContent = sym; b.setAttribute("aria-label", label);
       keep(b); onTap(b, () => sendKeys(k)); keys.appendChild(b);
     }
-    body.appendChild(keys);
+    const edit = document.createElement("div"); edit.className = "keys";
+    for (const [label, ic, k] of [[tr("Copiar"),"copy","ctrl+c"],[tr("Pegar"),"paste","ctrl+v"],[tr("Deshacer"),"undo","ctrl+z"],
+                                  [tr("Seleccionar todo"),"selectall","ctrl+a"],[tr("Guardar"),"save","ctrl+s"]])
+      edit.appendChild(keep(iconBtn(label, ic, () => sendKeys(k))));
+    body.append(edit, keys);
     try { ta.focus({preventScroll: true}); } catch(e){ ta.focus(); }
   });
 }
@@ -1636,10 +1833,12 @@ function openSettings(){
     st.innerHTML = `<span></span>`; st.firstChild.textContent = ws && ws.readyState === 1 ? tr("Conectado a {0}", CFG.host || tr("tu PC")) : tr("Sin conexión");
     body.appendChild(st);
     const rec = document.createElement("button"); rec.className = "btn wide"; rec.textContent = tr("Reconectar");
-    rec.addEventListener("click", () => { const old = ws; ws = null; try { old && old.close(); } catch(e){} fatal = false; retry = 0; connect(); closeSheet(); });
+    rec.addEventListener("click", () => { drop(); fatal = false; fails = 0; addrI = 0; connect(); closeSheet(); });
     body.appendChild(rec);
     const forget = document.createElement("button"); forget.className = "btn wide"; forget.textContent = tr("Olvidar este PC");
-    forget.addEventListener("click", () => { save("mando.token", ""); toast(tr("Escanea el QR del PC para volver a conectar")); });
+    forget.addEventListener("click", () => {
+      if (curId){ const id = curId; closeSheet(); switchPc(""); delete PCS[id]; save("mando.pcs", PCS); return; }
+      save("mando.token", ""); toast(tr("Escanea el QR del PC para volver a conectar")); });
     body.appendChild(forget);
 
     sect("Trackpad");
@@ -1735,16 +1934,18 @@ function closeScreen(){
 async function frameLoop(id){
   const [w, q] = {low:[960,45], mid:[1280,60], high:[1920,75]}[S.quality] || [1280,60];
   while (SV.open && SV.loop === id){
-    const t0 = performance.now();
+    if (document.hidden){ await sleep(300); continue; }
+    const t0 = performance.now(), ctl = new AbortController(), lim = setTimeout(() => ctl.abort(), 5000);
     try {
-      const r = await fetch(`/screen?k=${encodeURIComponent(token)}&w=${w}&q=${q}`, {cache:"no-store"});
+      const r = await fetch(api("/screen", `&w=${w}&q=${q}`), {cache:"no-store", signal:ctl.signal});
       if (!r.ok) throw new Error(await r.text());
       const u = URL.createObjectURL(await r.blob());
       await new Promise((res, rej) => { simg.onload = res; simg.onerror = rej; simg.src = u; });
       if (SV.url) URL.revokeObjectURL(SV.url);
       SV.url = u; SV.nat = {w:simg.naturalWidth, h:simg.naturalHeight};
       $("#scrmsg").textContent = "";
-    } catch(e){ $("#scrmsg").textContent = tr("No se pudo obtener la pantalla del PC"); await sleep(1500); }
+    } catch(e){ if (!SV.open || SV.loop !== id) return; $("#scrmsg").textContent = tr("No se pudo obtener la pantalla del PC"); await sleep(700); }
+    finally { clearTimeout(lim); }
     await sleep(Math.max(0, 110 - (performance.now() - t0)));
   }
 }
@@ -1787,15 +1988,11 @@ function clickAt(f, p, n = 1){ send(absMsg(f, {b:"l", n})); buzz(n > 1 ? HAP.rig
 const SDT = 300;
 function initScreen(){
   $("#scrBack").innerHTML = svg("chevleft", 22, 2.2); $("#scrDesk").innerHTML = svg("desk", 22);
-  $("#scrKbd").innerHTML = svg("kbd", 22); $("#scrFit").innerHTML = svg("zoomout", 22);
-  $("#scrCopy").innerHTML = svg("copy", 22); $("#scrPaste").innerHTML = svg("paste", 22);
-  [$("#scrBack"), $("#scrDesk"), $("#scrKbd"), $("#scrFit"), $("#scrCopy"), $("#scrPaste")].forEach(tipify);
-  $("#scrCopy").addEventListener("click", () => { buzz(HAP.press); sendKeys("ctrl+c"); });
-  $("#scrPaste").addEventListener("click", () => { buzz(HAP.press); sendKeys("ctrl+v"); });
+  $("#scrKbd").innerHTML = svg("kbd", 22);
+  [$("#scrBack"), $("#scrDesk"), $("#scrKbd")].forEach(tipify);
   $("#scrBack").addEventListener("click", closeScreen);
   bindStrip($("#sstrip"));
   $("#scrKbd").addEventListener("click", () => openKeyboard());
-  $("#scrFit").addEventListener("click", () => { SV.s = 1; SV.tx = SV.ty = 0; applyStage(); buzz(8); });
   $("#scrDesk").addEventListener("click", () => { buzz(HAP.press); sendKeys("win+d"); });
 
   wrap.addEventListener("touchstart", e => {
@@ -1960,7 +2157,7 @@ function wfIcon(w){
   if (CFG.icons && w.exe && !badIcons.has(w.exe)){
     const img = new Image(); img.alt = "";
     img.onerror = () => { badIcons.add(w.exe); letter(); };
-    img.src = `/appicon/${encodeURIComponent(w.exe)}?k=${encodeURIComponent(token)}`;
+    img.src = api(`/appicon/${encodeURIComponent(w.exe)}`);
     box.appendChild(img);
   } else letter();
   return box;
@@ -2136,7 +2333,7 @@ function init(){
   $("#sheetClose").innerHTML = svg("close", 20, 2.2);
   $("#sheetClose").addEventListener("click", closeSheet);
   $("#scrim").addEventListener("click", closeSheet);
-  initCard(); initDial(); initPad(); initClicks(); initRadial(); initScreen(); initReach(); initTutorial(); initKbdChip();
+  initCard(); initDial(); initPad(); initClicks(); initRadial(); initScreen(); initReach(); initTutorial(); initKbdChip(); initPcs();
   if (!load("mando.tutorial")) setTimeout(startTutorial, 700);
   connect();
 }
