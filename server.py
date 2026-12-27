@@ -1135,18 +1135,53 @@ def mdns_name():
     return ("couchpad-" + host)[:63].rstrip("-")
 
 
+def network_categories():
+    """{adaptador: 0 pública, 1 privada, 2 dominio}, preguntando al gestor de redes de Windows (COM, sin PowerShell)."""
+    import ctypes
+    import uuid
+    from ctypes import byref, c_int, c_ulong, c_void_p
+    GUID = ctypes.c_byte * 16
+    ole = ctypes.oledll.ole32
+
+    def guid(text):
+        return GUID.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    def call(obj, index, *args):                         # método número "index" de la tabla del objeto
+        table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(c_void_p)))[0]
+        fn = ctypes.WINFUNCTYPE(ctypes.c_long, c_void_p, *[c_void_p if hasattr(a, "_obj") else type(a) for a in args])(table[index])
+        return fn(obj, *[ctypes.cast(a, c_void_p) if hasattr(a, "_obj") else a for a in args])
+
+    try:
+        ole.CoInitializeEx(None, 0)
+    except OSError:
+        pass                                             # ya estaba iniciado en este hilo
+    out, nlm, conns = {}, c_void_p(), c_void_p()
+    ole.CoCreateInstance(byref(guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")), None, 23,
+                         byref(guid("DCB00000-570F-4A9B-8D69-199FDBA5723B")), byref(nlm))
+    if call(nlm, 9, byref(conns)) < 0:                   # GetNetworkConnections
+        return out
+    while True:
+        conn, got = c_void_p(), c_ulong()
+        if call(conns, 8, c_ulong(1), byref(conn), byref(got)) != 0 or not got.value:   # Next
+            break
+        net, cat, adapter = c_void_p(), c_int(-1), GUID()
+        if call(conn, 7, byref(net)) >= 0:               # GetNetwork -> GetCategory, GetAdapterId
+            call(net, 18, byref(cat))
+            call(conn, 12, byref(adapter))
+            out[str(uuid.UUID(bytes_le=bytes(adapter)))] = cat.value
+            call(net, 2)                                 # Release
+        call(conn, 2)
+    call(conns, 2)
+    call(nlm, 2)
+    return out
+
+
 def network_private(ip):
     """True si Windows tiene la red de esa IP como privada o de dominio (en una red pública no se anuncia)."""
     if sys.platform != "win32":
         return True
     try:
-        import comtypes
-        import comtypes.client
         import winreg
-        try:
-            comtypes.CoInitialize()
-        except OSError:
-            pass
         # adaptador que tiene esa IP
         guid, base = None, r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces"
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as k:
@@ -1160,17 +1195,7 @@ def network_private(ip):
                             continue
                         if ip == v or (isinstance(v, list) and ip in v):
                             guid = name.strip("{}").lower()
-        from comtypes.automation import IDispatch
-        from comtypes.client.dynamic import Dispatch
-
-        def wrap(o):                                     # la lista de Windows devuelve objetos sin métodos a la vista
-            return Dispatch(o.QueryInterface(IDispatch)) if hasattr(o, "QueryInterface") else o
-
-        nlm = comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}", dynamic=True)
-        cats = {}
-        for c in nlm.GetNetworkConnections():
-            c = wrap(c)
-            cats[str(c.GetAdapterId()).strip("{}").lower()] = int(wrap(c.GetNetwork()).GetCategory())
+        cats = network_categories()
         cat = cats.get(guid)
         log.info("Tipo de red: %s", {0: "pública", 1: "privada", 2: "dominio"}.get(cat, "desconocida"))
         return cat in (1, 2)
