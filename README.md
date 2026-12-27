@@ -19,10 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/video/mando-pc-showcase.mp4"><img src="docs/screenshots/hero.png" alt="Couchpad on three phones: light theme, dark theme and the quick menu"></a>
+  <img src="docs/screenshots/hero.png" alt="Couchpad on three phones: light theme, dark theme and the PC switcher">
 </p>
-
-<p align="center"><a href="docs/video/mando-pc-showcase.mp4"><b>▶ Watch the 45-second video</b></a></p>
 
 ---
 
@@ -31,22 +29,21 @@
 Remote desktop apps mirror your screen, but controlling a PC from the couch with them is clumsy: tiny targets, no shortcuts, no precision. **Couchpad is built like a remote, not a mirror.** You keep looking at your big screen; the phone gives you a trackpad, the right buttons for whatever app is in front, and nothing else.
 
 - **Nothing to install on the phone.** It runs in the phone's browser and can be added to the home screen like an app.
-- **One file on the PC.** Run `Couchpad.exe`, scan the QR code, done.
+- **Quick on the PC.** Install, scan the QR code, done.
+- **One phone, all your PCs.** Switch between them from a menu.
 - **Private by design.** Everything stays on your home network: no accounts, no cloud, no tracking.
 
 ## Getting started
 
-1. Download **`Couchpad.exe`** from [Releases](../../releases/latest) and run it.
-2. The first time, it will:
-   - ask Windows for permission **once** so your phone can connect (click **Yes**),
-   - ask whether to start with Windows,
-   - show a **QR code**.
-3. Scan the QR code with your phone's camera. The phone must be on the same Wi-Fi as the PC.
-4. Optional: in Chrome, tap **⋮ → Add to Home screen** to get an app icon.
+1. Download **`Couchpad-Setup.exe`** from [Releases](../../releases/latest) and run it. Windows asks for permission **once**, so your phone can connect.
+2. Couchpad opens with a **QR code**. Scan it with your phone's camera. The phone must be on the same Wi-Fi as the PC.
+3. Optional: in Chrome, tap **⋮ → Add to Home screen** to get an app icon.
 
 A short interactive tutorial walks you through everything the first time. Couchpad then lives in the system tray, next to the clock: click it to show the QR code again, toggle **Start with Windows** or quit.
 
-> **"Windows protected your PC"?** The executable isn't signed with a paid code-signing certificate, so SmartScreen may warn you the first time. Click **More info → Run anyway**. You can read every line of the source here, or build it yourself.
+**Prefer not to install?** `Couchpad.exe`, on the same page, is the portable version: a single file you can run from anywhere.
+
+> **"Windows protected your PC"?** Couchpad isn't signed with a paid code-signing certificate, so SmartScreen may warn you the first time. Click **More info → Run anyway**. You can read every line of the source here, or build it yourself.
 
 ## Features
 
@@ -74,6 +71,18 @@ The capsule under the card is Alt+Tab, reimagined for a touch screen.
 
 <br clear="right">
 
+### Several PCs, one remote
+
+<img src="docs/screenshots/pcs.png" width="260" align="right" alt="The PC switcher, open under the connection status">
+
+Tap the PC's name at the top to see every PC running Couchpad on your network, and tap one to switch.
+
+- **The first time**, the phone and the PC show the same number. Check that they match and accept on the PC. No second QR code.
+- **It remembers** the last PC you used.
+- The phone shortcut opens through the PC you added it from, so that PC has to be on. From there you can control the others.
+
+<br clear="right">
+
 ### Smart buttons for the app in front
 
 The card at the top always shows the app you're using on the PC, with its real icon, minimize / maximize / close buttons (close asks for a second tap), and **four shortcuts that change with the app**:
@@ -98,7 +107,8 @@ Tap the card to see your PC on the phone.
 - **Tap** anywhere to click exactly there, **double tap** to double-click, **double tap and drag** to drag.
 - **Hold** for a magnifier, so you can aim precisely; let go to click.
 - **Pinch** to zoom in, drag to move around.
-- The same **smart buttons** and **dial** sit under your thumb, a **scroll line** runs along the side, and the top bar has copy, paste, fit and **show desktop**.
+- The **dial** and the **keyboard** sit under your thumb, a **scroll line** runs along the side, and the top bar only has back and **show desktop**.
+- Playback and slide controls appear when a video, music or a presentation is in front, and stay out of the way otherwise.
 - Rotate the phone for a bigger picture: controls move to the edges.
 
 <br clear="right">
@@ -132,7 +142,7 @@ YouTube, Netflix, Prime Video, Disney+, Twitch, Spotify and your default browser
 - **Type from your phone**: when a text box is active on the PC, a **Write** button appears. Use your phone's keyboard, or dictate.
 - **Cursor halo**: a big ring around the mouse pointer, so you can find it from across the room.
 - **Haptics**: every action has its own vibration pattern, so you can use the app without looking at it.
-- **Copy and paste**, keyboard shortcuts, and a full set of special keys.
+- **Copy, paste, undo, select all and save** in the keyboard panel, along with a full set of special keys.
 
 ## Themes
 
@@ -162,9 +172,11 @@ YouTube, Netflix, Prime Video, Disney+, Twitch, Spotify and your default browser
 ```
 
 - **`server.py`** (Python, aiohttp) serves the interface to the phone and turns its messages into mouse moves, clicks, key presses and window actions. It also reports the active window, lists open windows for the dial, extracts app icons, captures the screen and reads the system volume.
+- **`panel.py`** draws the window you see on the PC, in the same style as the phone.
 - **`index.html`** is the entire phone interface in a single file: plain HTML, CSS and JavaScript, no frameworks.
 - The link in the QR code carries a **random access key**. Without it, nobody else on your network can control the PC.
-- **A link that survives IP changes.** On private networks the PC announces itself as `couchpad-<pc-name>.local` (mDNS, like a printer or a Chromecast). After you scan the QR, the phone switches to that address when it can, so the home-screen shortcut keeps working even if the router gives the PC a new IP. It's never announced on public networks, and you can turn it off from the tray icon.
+- **A link that survives IP changes.** On private networks the PC announces itself as `couchpad-<pc-name>.local` (mDNS, like a printer or a Chromecast). After you scan the QR, the phone switches to that address when it can, so the home-screen shortcut keeps working even if the router gives the PC a new IP. It's never announced on public networks.
+- **Pairing a second PC** needs someone to accept it on that PC, after checking that both screens show the same number.
 - Settings are stored in `%APPDATA%\Couchpad`.
 
 ## Building from source
@@ -178,13 +190,13 @@ python server.py --sin-icono  # in the console, no tray icon
 python server.py --simular    # dry run: logs actions instead of moving the mouse
 ```
 
-To build the executable yourself, run `compilar.bat`. It creates `dist\Couchpad.exe` with PyInstaller.
+To build the executable yourself, run `compilar.bat`. It creates `dist\Couchpad.exe` with PyInstaller. The installer is built from `installer/couchpad.iss` with [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
-On every push to `main`, a GitHub Actions workflow builds `Couchpad.exe` on Windows. When `VERSION` in `server.py` changes, it also publishes the matching release (for example `v1.0`) with the executable attached.
+On every push to `main`, a GitHub Actions workflow builds both files on Windows, installs Couchpad and tests it by connecting the way a phone would. When `VERSION` in `server.py` changes, it also publishes the matching release (for example `v1.5`).
 
 ## Notes
 
-- The interface is in **English** and **Spanish**. It follows your phone's language, and you can switch it in Settings. The PC side (tray menu, QR window) follows the Windows language.
+- The interface is in **English** and **Spanish**. It follows your phone's language, and you can switch it in Settings. The PC side (window and tray menu) follows the Windows language.
 - Couchpad controls a **Windows** PC. The phone side works in any modern mobile browser; it's designed and tested for Android with Chrome.
 - Some things depend on Windows and the app you're using: a few browsers don't report text fields (so the **Write** button may not appear there), and the cursor halo can't draw over exclusive-fullscreen games.
 
