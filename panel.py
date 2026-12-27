@@ -103,7 +103,7 @@ class Panel:
         self.get_url, self.T, self.res, self.windows = get_url, T, res, windows
         self.get_autostart, self.set_autostart = get_autostart, set_autostart
         self.q, self.lock, self.thread = queue.Queue(), threading.Lock(), None
-        self.root = None
+        self.root, self.connected = None, lambda: False
 
     # ---------------- se llaman desde cualquier hilo
     def _open(self, view, **data):
@@ -253,9 +253,10 @@ class Panel:
             y = p.text(18, T("Conecta tu móvil"), 24, True)
             p.text(y + 2, T("Escanea el código con la cámara.\nLos dos en la misma Wi-Fi."), 14, color=pal["muted"])
             self._qr(p, 108, 256)
-            s = T("Esperando a tu móvil")
+            live = self.connected()
+            s = T("Móvil conectado" if live else "Esperando a tu móvil")
             w = p.width(s, 14)
-            p.shape(W / 2 - w / 2 - 14, 384, W / 2 - w / 2 - 6, 392, 9, fill=pal["muted"])
+            p.shape(W / 2 - w / 2 - 14, 384, W / 2 - w / 2 - 6, 392, 9, fill=pal["ok" if live else "muted"])
             p.text(379, s, 14, color=pal["muted"], x=W / 2 + 4)
             self._autostart(p, 418)
             p.button("copy", 24, 494, W - 24, 542, T("¡Copiado!") if self.copied else T("Copiar enlace"), state=hot)

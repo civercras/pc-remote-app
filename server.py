@@ -1160,10 +1160,17 @@ def network_private(ip):
                             continue
                         if ip == v or (isinstance(v, list) and ip in v):
                             guid = name.strip("{}").lower()
+        from comtypes.automation import IDispatch
+        from comtypes.client.dynamic import Dispatch
+
+        def wrap(o):                                     # la lista de Windows devuelve objetos sin métodos a la vista
+            return Dispatch(o.QueryInterface(IDispatch)) if hasattr(o, "QueryInterface") else o
+
         nlm = comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}", dynamic=True)
         cats = {}
         for c in nlm.GetNetworkConnections():
-            cats[str(c.GetAdapterId()).strip("{}").lower()] = int(c.GetNetwork().GetCategory())
+            c = wrap(c)
+            cats[str(c.GetAdapterId()).strip("{}").lower()] = int(wrap(c.GetNetwork()).GetCategory())
         cat = cats.get(guid)
         log.info("Tipo de red: %s", {0: "pública", 1: "privada", 2: "dominio"}.get(cat, "desconocida"))
         return cat in (1, 2)
@@ -1533,6 +1540,7 @@ def main():
     handlers = None
     if FROZEN or sys.stdout is None or sys.stderr is None:
         handlers = [logging.FileHandler(DATA / "couchpad.log", encoding="utf-8")]
+    logging.getLogger("comtypes").setLevel(logging.ERROR)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%d/%m %H:%M:%S",
                         handlers=handlers)
     try:
@@ -1665,6 +1673,7 @@ def main():
         cfg["firewall_asked"] = True
         save_config(cfg)
 
+    PANEL.connected = lambda: bool(app["live"])
     srv = ServerThread(app, port)
     srv.start()
     srv.ready.wait(15)

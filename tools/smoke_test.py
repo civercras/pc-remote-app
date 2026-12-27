@@ -143,6 +143,7 @@ async def main():
     text = (DATA / "couchpad.log").read_text(encoding="utf-8")
     (OUT / "couchpad.log").write_text(re.sub(r"k=[\w-]+", "k=…", text), encoding="utf-8")
     print(text)
+    check("tipo de red", re.search(r"Tipo de red: (pública|privada|dominio)", text) is not None, str(re.findall(r"tipo de red.*", text, re.I)[:1]))
     check("sin errores en el registro", "Traceback" not in text and "No se pudo abrir la ventana" not in text)
 
 
