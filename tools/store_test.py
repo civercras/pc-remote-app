@@ -29,9 +29,11 @@ def check(name, ok, extra=""):
 
 
 def ps(cmd):
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, errors="replace")
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}      # la de pwsh confunde a Windows PowerShell
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "$ProgressPreference='SilentlyContinue'; " + cmd], capture_output=True, text=True, errors="replace", env=env)
     if r.returncode or r.stderr.strip():
-        print(r.stderr[-1500:])
+        LINES.append("     PowerShell: " + " ".join(r.stderr.split())[:700])
+        print(LINES[-1])
     return r.stdout.strip()
 
 
