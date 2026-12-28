@@ -84,6 +84,11 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
 
+      - name: Test next to an administrator window
+        run: python tools/protected_test.py
+        env:
+          PYTHONIOENCODING: utf-8
+
       - name: Windows App Certification Kit
         if: always()
         shell: pwsh
