@@ -37,7 +37,7 @@ Remote desktop apps mirror your screen, but controlling a PC from the couch with
 - **Nothing to install on the phone.** It runs in the phone's browser and can be added to the home screen like an app.
 - **Quick on the PC.** Install, scan the QR code, done.
 - **One phone, all your PCs.** Switch between them from a menu.
-- **Private by design.** Everything stays on your home network: no accounts, no cloud, no tracking.
+- **Private by design.** Everything stays on your home network: no accounts, no cloud, no tracking. See the [privacy policy](PRIVACY.md).
 
 ## Getting started
 
