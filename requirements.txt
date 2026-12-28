@@ -6,3 +6,5 @@ Pillow>=10.0
 pystray>=0.19
 pycaw
 zeroconf>=0.130
+winrt-Windows.ApplicationModel; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"

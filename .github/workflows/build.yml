@@ -51,7 +51,7 @@ jobs:
           $common = @("--noconfirm", "--noconsole", "--name", "Couchpad", "--icon", "icon.ico", "--version-file", "version_info.txt",
             "--add-data", "index.html;.", "--add-data", "icon.png;.", "--add-data", "fonts;fonts",
             "--hidden-import", "pynput.keyboard._win32", "--hidden-import", "pynput.mouse._win32",
-            "--hidden-import", "pystray._win32", "--collect-all", "zeroconf")
+            "--hidden-import", "pystray._win32", "--collect-all", "zeroconf", "--collect-all", "winrt.windows.applicationmodel", "--collect-all", "winrt.windows.foundation")
           pyinstaller @common --onedir --distpath dist/app server.py
           if ($LASTEXITCODE) { exit 1 }
           pyinstaller @common --onefile server.py
@@ -76,6 +76,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PYTHONIOENCODING: utf-8
 
+      - name: Microsoft Store package
+        run: python tools/store_package.py
+
+      - name: Test the Store package
+        run: python tools/store_test.py
+        env:
+          PYTHONIOENCODING: utf-8
+
+      - name: Windows App Certification Kit
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $kit = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (!(Test-Path $kit)) { "WACK not available on this runner" | Add-Content smoke\result.txt; exit 0 }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath "$pwd\dist\test.msix" -reportoutputpath "$pwd\smoke\wack.xml" | Select-Object -Last 20
+          [xml]$x = Get-Content smoke\wack.xml
+          "WACK: $($x.REPORT.OVERALL_RESULT)" | Add-Content smoke\result.txt
+          $x.REPORT.REQUIREMENTS.REQUIREMENT.TEST | Where-Object { $_.RESULT.'#cdata-section' -ne 'PASS' } | ForEach-Object { "WACK $($_.RESULT.'#cdata-section'): $($_.NAME) - $($_.MESSAGES.MESSAGE.TEXT -join ' / ')" } | Add-Content smoke\result.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,6 +103,7 @@ jobs:
           path: |
             dist/Couchpad-Setup.exe
             dist/Couchpad.exe
+            dist/Couchpad-Store.msix
             smoke
 
       - name: Keep screenshots of the test (next only)

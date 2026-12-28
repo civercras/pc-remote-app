@@ -28,8 +28,23 @@ from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
-VERSION = "1.5"
+VERSION = "1.5.1"
 FROZEN = getattr(sys, "frozen", False)               # True dentro del .exe
+
+
+def in_store_package():
+    """True si Windows ejecuta la versión de Microsoft Store (paquete MSIX)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    n = ctypes.c_uint32(0)
+    try:
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) != 15700   # APPMODEL_ERROR_NO_PACKAGE
+    except AttributeError:
+        return False
+
+
+STORE = in_store_package()                           # aquí la red y el inicio con Windows los declara el paquete
 # RES: archivos de la app (página, icono). DATA: configuración y registro.
 RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 if FROZEN:
@@ -1343,9 +1358,46 @@ def autostart_command():
     return f'"{pyw if pyw.exists() else exe}" "{Path(__file__).resolve()}"'
 
 
+class StoreStartup:
+    """"Iniciar con Windows" en la versión de Microsoft Store: lo lleva Windows, no el registro."""
+    TASK = "CouchpadStartup"                             # el mismo nombre que en store/AppxManifest.xml
+
+    def _run(self, action):
+        out = []
+
+        def work():
+            try:
+                from winrt.windows.applicationmodel import StartupTask, StartupTaskState as St
+
+                async def go():
+                    task = await StartupTask.get_async(self.TASK)
+                    if action == "on":
+                        state = await task.request_enable_async()
+                        if state == St.DISABLED_BY_USER:   # quitado en Ajustes: solo puede volver a activarlo la persona
+                            os.startfile("ms-settings:startupapps")
+                    elif action == "off":
+                        task.disable()
+                    return task.state in (St.ENABLED, St.ENABLED_BY_POLICY)
+                out.append(asyncio.run(go()))
+            except Exception as e:
+                log.warning("No se pudo cambiar el inicio con Windows: %r", e)
+        t = threading.Thread(target=work, daemon=True)     # en su propio hilo: el de la ventana no puede esperar a WinRT
+        t.start()
+        t.join(5)
+        return bool(out and out[0])
+
+    def enabled(self):
+        return self._run("get")
+
+    def set(self, on):
+        return self._run("on" if on else "off")
+
+
 def autostart_enabled():
     if not IS_WIN:
         return False
+    if STORE:
+        return StoreStartup().enabled()
     if _run_value(APP_NAME) is not None or _run_value(LEGACY_NAME) is not None:
         return True
     return any(p.exists() for p in _startup_lnks())
@@ -1353,6 +1405,9 @@ def autostart_enabled():
 
 def set_autostart(on):
     if not IS_WIN:
+        return
+    if STORE:
+        log.info("Iniciar con Windows: %s", "sí" if StoreStartup().set(on) else "no")
         return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -1389,7 +1444,7 @@ def _rule_exists(name):
 
 
 def firewall_ok():
-    return not IS_WIN or _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
+    return not IS_WIN or STORE or _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
 
 
 def add_firewall_rules(port):
@@ -1525,7 +1580,7 @@ class ServerThread(threading.Thread):
 
 def heal_autostart():
     """Si "Iniciar con Windows" está activo pero apunta a otra copia o ruta (p. ej. un .exe movido), lo corrige."""
-    if not (IS_WIN and FROZEN):
+    if not (IS_WIN and FROZEN) or STORE:
         return
     try:
         log.info("Inicio con Windows: %s", _run_value(APP_NAME) or "desactivado")
@@ -1578,6 +1633,14 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
+
+    if "--diagnostico" in sys.argv:                      # lo usa la prueba automática del paquete de la Store
+        seen = [autostart_enabled()]
+        for on in (True, False):
+            set_autostart(on)
+            seen.append(autostart_enabled())
+        log.info("Diagnóstico: Store=%s red=%s inicio=%s", STORE, firewall_ok(), seen)
+        return
 
     cfg = load_config()
     simulate = "--simular" in sys.argv
