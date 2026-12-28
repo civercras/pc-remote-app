@@ -204,6 +204,7 @@ On every push to `main`, a GitHub Actions workflow builds both files on Windows,
 
 - The interface is in **English** and **Spanish**. It follows your phone's language, and you can switch it in Settings. The PC side (window and tray menu) follows the Windows language.
 - Couchpad controls a **Windows** PC. The phone side works in any modern mobile browser; it's designed and tested for Android with Chrome.
+- Windows doesn't let normal apps control windows that run as administrator, such as Task Manager. When one is in front, the phone says so and offers to leave it.
 - Some things depend on Windows and the app you're using: a few browsers don't report text fields (so the **Write** button may not appear there), and the cursor halo can't draw over exclusive-fullscreen games.
 
 ## License

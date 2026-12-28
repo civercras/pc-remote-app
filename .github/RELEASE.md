@@ -7,6 +7,12 @@ Nothing to install on the phone. If you already use Couchpad, your settings and 
 
 > **"Windows protected your PC"?** The app isn't signed with a paid certificate yet. Click **More info → Run anyway**. The full source is in this repository.
 
+## What's new in 1.5.2
+
+- **No more getting stuck behind Task Manager.** Windows blocks the mouse and keyboard of normal apps while an administrator window is in front. Minimizing a window no longer leaves you behind one, and if you end up there anyway, the phone tells you and offers a way out.
+- **Minimize again to reopen.** After minimizing a window, the same button brings it back until you start using something else.
+- Ready for the Microsoft Store.
+
 ## What's new in 1.5
 
 - **Several PCs.** Tap the PC's name at the top of the phone to switch between the PCs running Couchpad on your network. New ones are added by checking that a number matches, without another QR code.

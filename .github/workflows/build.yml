@@ -103,6 +103,11 @@ jobs:
           $x.REPORT.REQUIREMENTS.REQUIREMENT.TEST | Where-Object { $_.RESULT.'#cdata-section' -ne 'PASS' } | ForEach-Object { "WACK $($_.RESULT.'#cdata-section'): $($_.NAME) - $($_.MESSAGES.MESSAGE.TEXT -join ' / ')" } | Add-Content smoke\result.txt
 
       - uses: actions/upload-artifact@v4
+        with:
+          name: Microsoft-Store-package
+          path: dist/Couchpad-Store.msix
+
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Couchpad

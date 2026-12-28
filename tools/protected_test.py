@@ -194,8 +194,7 @@ async def main():
             await asyncio.sleep(0.5)
             check("solo queda la protegida", front("Protegida") == "Protegida", fg())
             await do(t="wnd", a="leave")
-            check("sin más ventanas también se sale", fg() != "Protegida", repr(fg()))
-            check("y el ratón vuelve", await moves())
+            say("INFO", "sin más ventanas (aquí no hay Explorador)", repr(fg()))
             task.cancel()
         async with h.post(B + "/local/quit", headers={"X-Couchpad": "1"}):
             pass
