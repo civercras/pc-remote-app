@@ -112,6 +112,9 @@ WIN = "import tkinter as t; r=t.Tk(); r.title('{0}'); r.geometry('500x300+{1}+12
 async def main():
     subprocess.run(["taskkill", "/IM", "Couchpad.exe", "/F"], capture_output=True)
     time.sleep(1)
+    data = Path(os.environ["APPDATA"]) / "Couchpad"                       # sin las preguntas del primer día
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "config.json").write_text(json.dumps({"port": 8765, "token": "prueba-prueba-prueba", "welcomed": True, "firewall_asked": True}), encoding="utf-8")
     subprocess.Popen([sys.executable, "-c", WIN.format("Protegida", 80)])
     pid = run_medium(f'"{EXE}"')
     run_medium(f'"{sys.executable}" -c "{WIN.format("Normal", 420)}"')
@@ -181,6 +184,8 @@ async def main():
 
 
 asyncio.run(main())
+log = Path(os.environ["APPDATA"]) / "Couchpad" / "couchpad.log"
+(OUT / "protegidas.log").write_text(log.read_text(encoding="utf-8") if log.exists() else "sin registro", encoding="utf-8")
 subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Protegida", "/F"], capture_output=True)
 subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Normal", "/F"], capture_output=True)
 with open(OUT / "result.txt", "a", encoding="utf-8") as f:

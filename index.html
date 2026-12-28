@@ -688,8 +688,8 @@ const EN = {
 "Pantalla completa": "Fullscreen",
 "Ajustes": "Settings",
 "Ver la pantalla del PC": "See the PC screen",
-"Minimizar": "Minimize", "Volver a abrir": "Reopen",
-"Windows protege esta ventana y no deja usarla desde aquí": "Windows protects this window and won't let you use it from here", "Salir de ella": "Leave it",
+"Administrador de tareas": "Task Manager", "Minimizar": "Minimize", "Volver a abrir": "Reopen",
+"Windows no deja usar esta ventana desde el móvil": "Windows won't let you use this window from your phone", "Salir de ella": "Leave it",
 "Maximizar o restaurar": "Maximize or restore",
 "Cerrar ventana": "Close window",
 "Cambiar de ventana: toca para la anterior, mantén y desliza para elegir": "Switch window: tap for the previous one, hold and slide to choose",
@@ -1171,7 +1171,7 @@ const APPS = {
   "opera.exe":["Opera","browser"], "vivaldi.exe":["Vivaldi","browser"], "spotify.exe":["Spotify","media"], "vlc.exe":["VLC","media"],
   "wmplayer.exe":[tr("Reproductor"),"media"], "applemusic.exe":[tr("Música"),"media"], "powerpnt.exe":["PowerPoint","slides"],
   "winword.exe":["Word","docs"], "excel.exe":["Excel","docs"], "notepad.exe":[tr("Bloc de notas"),"docs"], "code.exe":["VS Code","docs"],
-  "explorer.exe":[tr("Explorador"),"files"], "desktop":[tr("Escritorio"),"desktop"],
+  "taskmgr.exe":[tr("Administrador de tareas"), "default"], "explorer.exe":[tr("Explorador"),"files"], "desktop":[tr("Escritorio"),"desktop"],
   "stremio.exe":["Stremio","stremio"], "stremio-shell-ng.exe":["Stremio","stremio"],
 };
 const CAT_ICON = {stremio:"tv", browser:"globe", media:"music", slides:"present", files:"folder", docs:"doc", desktop:"desk", default:"window"};
@@ -1245,7 +1245,7 @@ function renderSmart(box, set){
 }
 function renderLocked(box){
   if (!box || box.dataset.set === "locked") return;
-  box.dataset.set = "locked"; box.innerHTML = `<p class="locknote">${svg("shield", 16, 2)}<span>${tr("Windows protege esta ventana y no deja usarla desde aquí")}</span></p>`;
+  box.dataset.set = "locked"; box.innerHTML = `<p class="locknote">${svg("shield", 16, 2)}<span>${tr("Windows no deja usar esta ventana desde el móvil")}</span></p>`;
   const b = document.createElement("button"); b.className = "btn leave"; b.textContent = tr("Salir de ella");
   onTap(b, () => { send({t:"wnd", a:"leave"}); buzz(HAP.select); }); box.appendChild(b);
 }
