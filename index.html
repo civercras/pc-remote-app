@@ -149,7 +149,11 @@ body.left .appsub{align-self:flex-end}
 .btn.danger svg{color:inherit}
 .btn.danger.armed{animation:armed .5s ease-in-out infinite alternate}
 @keyframes armed{to{transform:scale(1.12);filter:brightness(1.3)}}
-#card.desk .wbtn{opacity:.35;pointer-events:none}
+#card.desk .wbtn:not([data-what="reopen"]),#card.locked .wbtn:not([data-what="reopen"]){opacity:.35;pointer-events:none}
+#card.locked #smart{display:flex;align-items:center;gap:10px;min-height:48px}
+.locknote{flex:1;min-width:0;margin:0 0 0 4px;display:flex;align-items:center;gap:9px;font-size:13px;line-height:1.3;color:var(--muted)}
+.locknote svg{flex:none;color:var(--icon)}
+#smart .leave{flex:none;padding:0 18px;font:600 14px var(--font-title)}
 #smart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #smart .btn{height:48px}
 [data-theme="xp"] #card{padding:0 0 10px}
@@ -596,14 +600,14 @@ const $ = s => document.querySelector(s);
   } catch(e){}
   q.delete("m"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
 })();
-const VERSION = "1.5";
+const VERSION = "1.5.2";
 
 /* ================================================================ iconos */
 const ICON = {
   settings:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   globe:'<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/>',
   cast:'<path d="M3 15a6 6 0 0 1 6 6M3 11a10 10 0 0 1 10 10M3 19h.01"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
-  min:'<path d="M6 17h12"/>', max:'<rect x="5" y="5" width="14" height="14" rx="3"/>', close:'<path d="M7 7l10 10M17 7L7 17"/>',
+  min:'<path d="M6 17h12"/>', reopen:'<path d="M6 19h12M12 14V5M8 9l4-4 4 4"/>', shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>', max:'<rect x="5" y="5" width="14" height="14" rx="3"/>', close:'<path d="M7 7l10 10M17 7L7 17"/>',
   back:'<path d="M19 12H5M11 6l-6 6 6 6"/>', fwd:'<path d="M5 12h14M13 6l6 6-6 6"/>', up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   reload:'<path d="M20 12a8 8 0 1 1-2.3-5.7L20 8M20 3v5h-5"/>', plus:'<path d="M12 5v14M5 12h14"/>',
   search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
@@ -684,7 +688,8 @@ const EN = {
 "Pantalla completa": "Fullscreen",
 "Ajustes": "Settings",
 "Ver la pantalla del PC": "See the PC screen",
-"Minimizar": "Minimize",
+"Administrador de tareas": "Task Manager", "Minimizar": "Minimize", "Volver a abrir": "Reopen",
+"Windows no deja usar esta ventana desde el móvil": "Windows won't let you use this window from your phone", "Salir de ella": "Leave it",
 "Maximizar o restaurar": "Maximize or restore",
 "Cerrar ventana": "Close window",
 "Cambiar de ventana: toca para la anterior, mantén y desliza para elegir": "Switch window: tap for the previous one, hold and slide to choose",
@@ -1166,7 +1171,7 @@ const APPS = {
   "opera.exe":["Opera","browser"], "vivaldi.exe":["Vivaldi","browser"], "spotify.exe":["Spotify","media"], "vlc.exe":["VLC","media"],
   "wmplayer.exe":[tr("Reproductor"),"media"], "applemusic.exe":[tr("Música"),"media"], "powerpnt.exe":["PowerPoint","slides"],
   "winword.exe":["Word","docs"], "excel.exe":["Excel","docs"], "notepad.exe":[tr("Bloc de notas"),"docs"], "code.exe":["VS Code","docs"],
-  "explorer.exe":[tr("Explorador"),"files"], "desktop":[tr("Escritorio"),"desktop"],
+  "taskmgr.exe":[tr("Administrador de tareas"), "default"], "explorer.exe":[tr("Explorador"),"files"], "desktop":[tr("Escritorio"),"desktop"],
   "stremio.exe":["Stremio","stremio"], "stremio-shell-ng.exe":["Stremio","stremio"],
 };
 const CAT_ICON = {stremio:"tv", browser:"globe", media:"music", slides:"present", files:"folder", docs:"doc", desktop:"desk", default:"window"};
@@ -1194,7 +1199,7 @@ function classify(w){
   if (cat === "browser" && /spotify/i.test(w.title)) set = "media";
   return {name, cat, set};
 }
-function setWindow(m){ WIN = {title: m.title || "", exe: m.exe || ""}; renderCard(); }
+function setWindow(m){ WIN = {title: m.title || "", exe: m.exe || "", lock: !!m.lock, back: !!m.back}; renderCard(); }
 function replay(el, cls){ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 function setAppIcon(c){
   const box = $("#appIcon"), exe = WIN.exe;
@@ -1221,9 +1226,13 @@ function renderCard(){
   $("#cardMain").setAttribute("aria-label", tr("{0}: ver la pantalla del PC", c.name));
   $("#card").classList.toggle("desk", c.cat === "desktop");
   syncScrTitle();
-  renderSmart($("#smart"), c.set);
+  // Ventana con permisos de administrador: Windows no deja manejarla desde una app normal. Se dice y se ofrece salir.
+  $("#card").classList.toggle("locked", WIN.lock);
+  const wm = $("#wMin"), what = WIN.back ? "reopen" : "min";
+  if (wm.dataset.what !== what){ wm.dataset.what = what; wm.innerHTML = svg(what, 18, 2.2); wm.setAttribute("aria-label", tr(WIN.back ? "Volver a abrir" : "Minimizar")); }
+  if (WIN.lock) renderLocked($("#smart")); else renderSmart($("#smart"), c.set);
   // Sobre la pantalla solo salen los controles que no se pueden tocar en ella: vídeo, música y diapositivas
-  const useful = ["media", "webmedia", "stremio", "slides"].includes(c.set);
+  const useful = !WIN.lock && ["media", "webmedia", "stremio", "slides"].includes(c.set);
   $("#ssmart").hidden = !useful;
   if (useful) renderSmart($("#ssmart"), c.set);
 }
@@ -1234,6 +1243,12 @@ function renderSmart(box, set){
     const b = iconBtn(label, icon, () => sendKeys(keys)); b.style.setProperty("--i", i); box.appendChild(b);
   });
 }
+function renderLocked(box){
+  if (!box || box.dataset.set === "locked") return;
+  box.dataset.set = "locked"; box.innerHTML = `<p class="locknote">${svg("shield", 16, 2)}<span>${tr("Windows no deja usar esta ventana desde el móvil")}</span></p>`;
+  const b = document.createElement("button"); b.className = "btn leave"; b.textContent = tr("Salir de ella");
+  onTap(b, () => { send({t:"wnd", a:"leave"}); buzz(HAP.select); }); box.appendChild(b);
+}
 function syncScrTitle(){
   $("#scrName").textContent = $("#appName").textContent;
   $("#scrIcon").innerHTML = $("#appIcon").innerHTML;
@@ -1243,7 +1258,7 @@ function initCard(){
   $("#appSub").innerHTML = svg("cast", 13, 2.2) + `<span>${tr("Ver pantalla")}</span>` + `<i class="chev">${svg("chevright", 11, 2.6)}</i>`;
   onTap($("#cardMain"), () => openScreen());
   $("#wMin").innerHTML = svg("min", 18, 2.2); $("#wMax").innerHTML = svg("max", 16, 2.2); $("#wClose").innerHTML = svg("close", 18, 2.2);
-  onTap($("#wMin"), () => send({t:"wnd", a:"min"}));
+  onTap($("#wMin"), () => send({t:"wnd", a: WIN.back ? "reopen" : "min"}));
   onTap($("#wMax"), () => send({t:"wnd", a:"max"}));
   onTap($("#wClose"), () => {
     const b = $("#wClose");

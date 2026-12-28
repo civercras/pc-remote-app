@@ -28,8 +28,23 @@ from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
-VERSION = "1.5"
+VERSION = "1.5.2"
 FROZEN = getattr(sys, "frozen", False)               # True dentro del .exe
+
+
+def in_store_package():
+    """True si Windows ejecuta la versión de Microsoft Store (paquete MSIX)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    n = ctypes.c_uint32(0)
+    try:
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) != 15700   # APPMODEL_ERROR_NO_PACKAGE
+    except AttributeError:
+        return False
+
+
+STORE = in_store_package()                           # aquí la red y el inicio con Windows los declara el paquete
 # RES: archivos de la app (página, icono). DATA: configuración y registro.
 RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 if FROZEN:
@@ -225,6 +240,18 @@ class WinApi:
         k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
         k.CloseHandle.argtypes = [w.HANDLE]
         self.u, self.k, self.w = u, k, w
+        for f, args in (("IsWindowVisible", [w.HWND]), ("IsWindow", [w.HWND]), ("IsIconic", [w.HWND]), ("SetForegroundWindow", [w.HWND]),
+                        ("GetWindow", [w.HWND, w.UINT]), ("GetWindowLongW", [w.HWND, ctypes.c_int]), ("FindWindowW", [w.LPCWSTR, w.LPCWSTR])):
+            getattr(u, f).argtypes = args
+        u.GetWindow.restype = u.FindWindowW.restype = u.GetShellWindow.restype = w.HWND
+        self.a = ctypes.windll.advapi32
+        self.a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+        self.a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+        self.a.GetSidSubAuthorityCount.argtypes, self.a.GetSidSubAuthorityCount.restype = [ctypes.c_void_p], ctypes.POINTER(ctypes.c_ubyte)
+        self.a.GetSidSubAuthority.argtypes, self.a.GetSidSubAuthority.restype = [ctypes.c_void_p, w.DWORD], ctypes.POINTER(w.DWORD)
+        self.level = self._level(os.getpid()) or 0x2000
+        self.shielded = {}    # pid -> si Windows protege sus ventanas de Couchpad
+        self.mini = None      # última ventana minimizada desde el móvil: [hwnd, ventana que quedó delante, hora]
         self.paths = {}       # exe -> ruta completa, para sacar su icono
         self.icons = {}       # ruta -> PNG (o None si no tiene)
 
@@ -259,6 +286,133 @@ class WinApi:
             self.k.CloseHandle(h)
         return hwnd, {"title": buf.value, "exe": exe.lower()}
 
+    # ------------------------------------------------ ventanas protegidas y "volver a abrir"
+
+    def _level(self, pid):
+        """Nivel de permisos de un proceso (0x2000 normal, 0x3000 administrador). None si Windows no deja mirarlo."""
+        ct, w = self.ct, self.w
+        h = self.k.OpenProcess(0x1000, False, pid)
+        if not h:
+            return None
+        tok = w.HANDLE()
+        try:
+            if not self.a.OpenProcessToken(h, 8, ct.byref(tok)):                  # TOKEN_QUERY
+                return None
+            n, buf = w.DWORD(), ct.create_string_buffer(256)
+            if not self.a.GetTokenInformation(tok, 25, buf, 256, ct.byref(n)):    # TokenIntegrityLevel
+                return None
+            sid = ct.cast(buf, ct.POINTER(ct.c_void_p))[0]
+            return self.a.GetSidSubAuthority(sid, self.a.GetSidSubAuthorityCount(sid)[0] - 1)[0]
+        finally:
+            if tok:
+                self.k.CloseHandle(tok)
+            self.k.CloseHandle(h)
+
+    def protected(self, hwnd):
+        """True si la ventana tiene más permisos que Couchpad (p. ej. el Administrador de tareas).
+
+        Mientras una ventana así está delante, Windows ignora el ratón y el teclado que mandan las apps normales."""
+        pid = self.w.DWORD()
+        self.u.GetWindowThreadProcessId(hwnd, self.ct.byref(pid))
+        if pid.value not in self.shielded:
+            level = self._level(pid.value)
+            if len(self.shielded) > 300:
+                self.shielded.clear()
+            self.shielded[pid.value] = level is None or level > self.level
+        return self.shielded[pid.value]
+
+    def _activate(self, hwnd):
+        """Pone una ventana delante. Windows solo hace caso a quien acaba de usar el teclado: se pulsa una tecla vacía."""
+        if self.u.IsIconic(hwnd):
+            self.u.ShowWindow(hwnd, self.SW_RESTORE)
+        for key in (0xE8, 0x12):                                                   # sin asignar; y Alt, si no basta
+            self.u.keybd_event(key, 0, 0, 0)
+            self.u.SetForegroundWindow(hwnd)
+            self.u.keybd_event(key, 0, 2, 0)
+            for _ in range(8):
+                if self.u.GetForegroundWindow() == hwnd:
+                    return True
+                time.sleep(0.02)
+        return False
+
+    def _next_normal(self, skip):
+        """La siguiente ventana que sí se puede manejar, en el orden de Alt+Tab."""
+        return next((h for h in self._switchable(40) if h != skip and not self.u.IsIconic(h) and not self.protected(h)), None)
+
+    def minimize(self, hwnd):
+        below = next((h for h in self._switchable(40) if h != hwnd and not self.u.IsIconic(h)), None)
+        if not below or self.protected(below):                                     # que no quede delante una ventana que bloquea el mando
+            self._activate(self._next_normal(hwnd) or self.u.GetShellWindow())
+        self.u.ShowWindow(hwnd, self.SW_MINIMIZE)
+        if not self._free(12):
+            self.escape()
+        self.mini = [hwnd, None, time.time()]
+
+    def _free(self, tries=20):
+        """True en cuanto delante hay algo que Couchpad sí puede manejar."""
+        for _ in range(tries):
+            fg = self.u.GetForegroundWindow()
+            if fg and not self.protected(fg):
+                return True
+            time.sleep(0.03)
+        return False
+
+    def escape(self):
+        """Sale de una ventana protegida. Desde ahí Windows no acepta teclas ni cambios de ventana, pero sí que una
+        ventana normal se restaure (y al hacerlo pasa delante). Si no hay ninguna, se termina en el escritorio."""
+        back = self._next_normal(None)
+        if back:
+            self.u.ShowWindow(back, 7)                                             # minimizar sin activar
+            self.u.ShowWindow(back, self.SW_RESTORE)
+            if self._free():
+                return True
+        tray = self.u.FindWindowW("Shell_TrayWnd", None)
+        if tray:
+            self.u.PostMessageW(tray, 0x111, 407, 0)                               # WM_COMMAND: mostrar el escritorio
+            if self._free(40):
+                return True
+        # último recurso: una ventana propia casi invisible toma el turno y se lo pasa al escritorio
+        u, w = self.u, self.w
+        u.CreateWindowExW.restype = w.HWND
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [self.ct.c_int] * 4 + [w.HWND, w.HANDLE, w.HANDLE, self.ct.c_void_p]
+        u.DestroyWindow.argtypes = [w.HWND]
+        u.SwitchToThisWindow.argtypes = [w.HWND, w.BOOL]
+        own = u.CreateWindowExW(0x40000, "STATIC", "Couchpad", 0x10CF0000, -50, -50, 20, 20, None, None, None, None)
+        how = ""
+        if own:
+            for how in ("crear", "restaurar", "cambiar"):
+                if how == "restaurar":
+                    u.ShowWindow(own, 6)
+                    u.ShowWindow(own, self.SW_RESTORE)
+                elif how == "cambiar":
+                    u.SwitchToThisWindow(own, True)
+                if self._free(8):
+                    break
+            else:
+                how = ""
+            if how and u.GetShellWindow():
+                u.SetForegroundWindow(u.GetShellWindow())
+            u.DestroyWindow(own)
+            log.info("Salida con ventana propia: %s", how or "no")
+            if how and self._free(10):
+                return True
+        log.info("No se pudo salir de la ventana protegida")
+        return False
+
+    def can_reopen(self, fg):
+        """True mientras el botón de minimizar deba volver a abrir lo que acaba de minimizar."""
+        if not self.mini:
+            return False
+        hwnd, front, when = self.mini
+        if not self.u.IsWindow(hwnd) or not self.u.IsIconic(hwnd):
+            self.mini = None
+        elif front is None:
+            if time.time() - when > 0.5:
+                self.mini[1] = fg
+        elif fg != front:                                                          # ya está con otra cosa
+            self.mini = None
+        return self.mini is not None
+
     # ------------------------------------------------ lista de ventanas y cursor de texto
 
     SWITCHER_CLASSES = {"MultitaskingViewFrame", "XamlExplorerHostIslandWindow", "ForegroundStaging",
@@ -281,14 +435,10 @@ class WinApi:
             self.k.CloseHandle(h)
         return ""
 
-    def alt_tab_windows(self, limit=15):
+    def _switchable(self, limit=15):
         """Ventanas que salen en Alt+Tab, en el mismo orden (de más a menos reciente)."""
         ct, w = self.ct, self.w
         u = self.u
-        u.IsWindowVisible.argtypes = [w.HWND]
-        u.GetWindow.argtypes = [w.HWND, w.UINT]
-        u.GetWindow.restype = w.HWND
-        u.GetWindowLongW.argtypes = [w.HWND, ct.c_int]
         dwm = ct.windll.dwmapi
         out = []
 
@@ -309,14 +459,20 @@ class WinApi:
                 cls = self._class(hwnd)
                 if cls in self.DESKTOP_CLASSES or cls in self.IGNORE_CLASSES or cls in self.SWITCHER_CLASSES:
                     return True
-                buf = ct.create_unicode_buffer(n + 1)
-                u.GetWindowTextW(hwnd, buf, n + 1)
-                out.append({"title": buf.value, "exe": self._exe_of(hwnd)})
+                out.append(hwnd)
             except Exception:
                 pass
             return len(out) < limit
 
         u.EnumWindows(cb, 0)
+        return out
+
+    def alt_tab_windows(self, limit=15):
+        out = []
+        for hwnd in self._switchable(limit):
+            buf = self.ct.create_unicode_buffer(512)
+            self.u.GetWindowTextW(hwnd, buf, 512)
+            out.append({"title": buf.value, "exe": self._exe_of(hwnd)})
         return out
 
     def caret_active(self):
@@ -428,11 +584,19 @@ class WinApi:
         return out.getvalue()
 
     def window_action(self, action):
+        if action == "reopen":
+            if self.mini and self.u.IsWindow(self.mini[0]):
+                self._activate(self.mini[0])
+            self.mini = None
+            return
+        if action == "leave":
+            self.escape()
+            return
         hwnd, info = self.foreground()
         if not hwnd or info["exe"] == "desktop":
             return
         if action == "min":
-            self.u.ShowWindow(hwnd, self.SW_MINIMIZE)
+            self.minimize(hwnd)
         elif action == "max":
             self.u.ShowWindow(hwnd, self.SW_RESTORE if self.u.IsZoomed(hwnd) else self.SW_MAXIMIZE)
         elif action == "close":
@@ -565,7 +729,7 @@ class RealInput:
         if self.winapi:
             self.winapi.window_action(action)
         else:  # sin WinAPI: atajos equivalentes
-            combo = {"min": ["win", "down"], "max": ["win", "up"], "close": ["alt", "f4"]}[action]
+            combo = {"min": ["win", "down"], "max": ["win", "up"], "close": ["alt", "f4"], "reopen": ["alt", "tab"], "leave": ["win", "d"]}[action]
             ks = [self._k(k) for k in combo]
             for k in ks:
                 self.kb.press(k)
@@ -711,6 +875,8 @@ class Session:
 
     async def handle(self, m):
         t = m.get("t")
+        if self.winapi and t in ("c", "bd", "abs", "k", "txt", "at", "app", "tv"):
+            self.winapi.mini = None                      # ya se está usando otra ventana: minimizar vuelve a ser minimizar
         if t == "m":
             dx = max(-800, min(800, int(m.get("x", 0))))
             dy = max(-800, min(800, int(m.get("y", 0))))
@@ -777,8 +943,8 @@ class Session:
                     self.release("alt")
         elif t == "wnd":
             a = m.get("a")
-            if a in ("min", "max", "close"):
-                self.inp.window(a)
+            if a in ("min", "max", "close", "reopen", "leave"):
+                await asyncio.get_running_loop().run_in_executor(None, self.inp.window, a)
         elif t == "app":
             apps = self.cfg.get("apps", [])
             i = int(m.get("i", -1))
@@ -1059,7 +1225,9 @@ async def watch_window(ws, winapi):
     caret = None
     while not ws.closed:
         try:
-            _, info = winapi.foreground()
+            hwnd, info = winapi.foreground()
+            if info:
+                info.update(lock=info["exe"] != "desktop" and winapi.protected(hwnd), back=winapi.can_reopen(hwnd))
             if info and info != last:
                 last = info
                 await ws.send_json({"t": "win", **info})
@@ -1343,9 +1511,46 @@ def autostart_command():
     return f'"{pyw if pyw.exists() else exe}" "{Path(__file__).resolve()}"'
 
 
+class StoreStartup:
+    """"Iniciar con Windows" en la versión de Microsoft Store: lo lleva Windows, no el registro."""
+    TASK = "CouchpadStartup"                             # el mismo nombre que en store/AppxManifest.xml
+
+    def _run(self, action):
+        out = []
+
+        def work():
+            try:
+                from winrt.windows.applicationmodel import StartupTask, StartupTaskState as St
+
+                async def go():
+                    task = await StartupTask.get_async(self.TASK)
+                    if action == "on":
+                        state = await task.request_enable_async()
+                        if state == St.DISABLED_BY_USER:   # quitado en Ajustes: solo puede volver a activarlo la persona
+                            os.startfile("ms-settings:startupapps")
+                    elif action == "off":
+                        task.disable()
+                    return task.state in (St.ENABLED, St.ENABLED_BY_POLICY)
+                out.append(asyncio.run(go()))
+            except Exception as e:
+                log.warning("No se pudo cambiar el inicio con Windows: %r", e)
+        t = threading.Thread(target=work, daemon=True)     # en su propio hilo: el de la ventana no puede esperar a WinRT
+        t.start()
+        t.join(5)
+        return bool(out and out[0])
+
+    def enabled(self):
+        return self._run("get")
+
+    def set(self, on):
+        return self._run("on" if on else "off")
+
+
 def autostart_enabled():
     if not IS_WIN:
         return False
+    if STORE:
+        return StoreStartup().enabled()
     if _run_value(APP_NAME) is not None or _run_value(LEGACY_NAME) is not None:
         return True
     return any(p.exists() for p in _startup_lnks())
@@ -1353,6 +1558,9 @@ def autostart_enabled():
 
 def set_autostart(on):
     if not IS_WIN:
+        return
+    if STORE:
+        log.info("Iniciar con Windows: %s", "sí" if StoreStartup().set(on) else "no")
         return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -1389,7 +1597,7 @@ def _rule_exists(name):
 
 
 def firewall_ok():
-    return not IS_WIN or _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
+    return not IS_WIN or STORE or _rule_exists(APP_NAME) or _rule_exists(LEGACY_NAME)   # la regla antigua sigue valiendo (mismo puerto)
 
 
 def add_firewall_rules(port):
@@ -1525,7 +1733,7 @@ class ServerThread(threading.Thread):
 
 def heal_autostart():
     """Si "Iniciar con Windows" está activo pero apunta a otra copia o ruta (p. ej. un .exe movido), lo corrige."""
-    if not (IS_WIN and FROZEN):
+    if not (IS_WIN and FROZEN) or STORE:
         return
     try:
         log.info("Inicio con Windows: %s", _run_value(APP_NAME) or "desactivado")
@@ -1578,6 +1786,14 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             pass
+
+    if "--diagnostico" in sys.argv:                      # lo usa la prueba automática del paquete de la Store
+        seen = [autostart_enabled()]
+        for on in (True, False):
+            set_autostart(on)
+            seen.append(autostart_enabled())
+        log.info("Diagnóstico: Store=%s red=%s inicio=%s", STORE, firewall_ok(), seen)
+        return
 
     cfg = load_config()
     simulate = "--simular" in sys.argv
