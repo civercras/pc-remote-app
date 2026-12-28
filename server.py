@@ -344,26 +344,35 @@ class WinApi:
         if not below or self.protected(below):                                     # que no quede delante una ventana que bloquea el mando
             self._activate(self._next_normal(hwnd) or self.u.GetShellWindow())
         self.u.ShowWindow(hwnd, self.SW_MINIMIZE)
+        if not self._free(12):
+            self.escape()
         self.mini = [hwnd, None, time.time()]
 
+    def _free(self, tries=20):
+        """True en cuanto delante hay algo que Couchpad sí puede manejar."""
+        for _ in range(tries):
+            fg = self.u.GetForegroundWindow()
+            if fg and not self.protected(fg):
+                return True
+            time.sleep(0.03)
+        return False
+
     def escape(self):
-        """Sale de una ventana protegida: el escritorio lo enseña el Explorador, que sí puede, y luego vuelve la última normal."""
+        """Sale de una ventana protegida. Desde ahí Windows no acepta teclas ni cambios de ventana, pero sí que una
+        ventana normal se restaure (y al hacerlo pasa delante). Si no hay ninguna, el Explorador enseña el escritorio."""
         back = self._next_normal(None)
+        if back:
+            self.u.ShowWindow(back, 7)                                             # minimizar sin activar
+            self.u.ShowWindow(back, self.SW_RESTORE)
+            if self._free():
+                return True
         tray = self.u.FindWindowW("Shell_TrayWnd", None)
         if tray:
             self.u.PostMessageW(tray, 0x111, 407, 0)                               # WM_COMMAND: mostrar el escritorio
-        for _ in range(40):
-            time.sleep(0.03)
-            fg = self.u.GetForegroundWindow()
-            if fg and not self.protected(fg):
-                break
-        else:
-            log.info("No se pudo salir de la ventana protegida")
-            return False
-        if back:
-            time.sleep(0.12)
-            self._activate(back)
-        return True
+            if self._free(40):
+                return True
+        log.info("No se pudo salir de la ventana protegida")
+        return False
 
     def can_reopen(self, fg):
         """True mientras el botón de minimizar deba volver a abrir lo que acaba de minimizar."""

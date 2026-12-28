@@ -115,6 +115,16 @@ async def main():
     data = Path(os.environ["APPDATA"]) / "Couchpad"                       # sin las preguntas del primer día
     data.mkdir(parents=True, exist_ok=True)
     (data / "config.json").write_text(json.dumps({"port": 8765, "token": "prueba-prueba-prueba", "welcomed": True, "firewall_asked": True}), encoding="utf-8")
+    # en un PC normal el Explorador no es administrador; en GitHub sí, así que se cambia por uno normal
+    subprocess.run(["reg", "add", r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "/v", "AutoRestartShell", "/t", "REG_DWORD", "/d", "0", "/f"], capture_output=True)
+    subprocess.run(["taskkill", "/IM", "explorer.exe", "/F"], capture_output=True)
+    time.sleep(2)
+    run_medium("explorer.exe")
+    for _ in range(40):
+        time.sleep(0.5)
+        if u.FindWindowW("Shell_TrayWnd", None):
+            break
+    time.sleep(4)
     subprocess.Popen([sys.executable, "-c", WIN.format("Protegida", 80)])
     pid = run_medium(f'"{EXE}"')
     run_medium(f'"{sys.executable}" -c "{WIN.format("Normal", 420)}"')
@@ -178,6 +188,14 @@ async def main():
             await do(t="wnd", a="leave")
             check("se sale de ella", fg() != "Protegida", repr(fg()))
             check("el ratón vuelve", await moves())
+            check("vuelve a la última normal", fg() == "Normal", repr(fg()))
+            # y si no queda ninguna otra ventana, al escritorio
+            subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Normal", "/F"], capture_output=True)
+            await asyncio.sleep(0.5)
+            check("solo queda la protegida", front("Protegida") == "Protegida", fg())
+            await do(t="wnd", a="leave")
+            check("sin más ventanas también se sale", fg() != "Protegida", repr(fg()))
+            check("y el ratón vuelve", await moves())
             task.cancel()
         async with h.post(B + "/local/quit", headers={"X-Couchpad": "1"}):
             pass
