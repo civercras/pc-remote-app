@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>⬇ Download for Windows</b></a> ·
+  <a href="https://civercras.github.io/couchpad/">Website</a> ·
   <a href="#features">Features</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#building-from-source">Build from source</a>
