@@ -359,12 +359,28 @@ class WinApi:
 
     def escape(self):
         """Sale de una ventana protegida. Desde ahí Windows no acepta teclas ni cambios de ventana, pero sí que una
-        ventana normal se restaure (y al hacerlo pasa delante). Si no hay ninguna, el Explorador enseña el escritorio."""
+        ventana normal se restaure (y al hacerlo pasa delante). Si no hay ninguna, se termina en el escritorio."""
         back = self._next_normal(None)
         if back:
             self.u.ShowWindow(back, 7)                                             # minimizar sin activar
             self.u.ShowWindow(back, self.SW_RESTORE)
             if self._free():
+                return True
+        # sin más ventanas: una propia, invisible, toma el turno del mismo modo y se lo pasa al escritorio
+        u, w = self.u, self.w
+        u.CreateWindowExW.restype = w.HWND
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [self.ct.c_int] * 4 + [w.HWND, w.HANDLE, w.HANDLE, self.ct.c_void_p]
+        u.DestroyWindow.argtypes = [w.HWND]
+        own = u.CreateWindowExW(0x80080, "STATIC", "Couchpad", 0x80000000, 0, 0, 1, 1, None, None, None, None)
+        if own:
+            u.ShowWindow(own, 7)
+            u.ShowWindow(own, self.SW_RESTORE)
+            took = self._free(10)
+            desk = u.GetShellWindow()
+            if took and desk:
+                u.SetForegroundWindow(desk)
+            u.DestroyWindow(own)
+            if took and self._free(10):
                 return True
         tray = self.u.FindWindowW("Shell_TrayWnd", None)
         if tray:

@@ -119,7 +119,7 @@ async def main():
     subprocess.run(["reg", "add", r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "/v", "AutoRestartShell", "/t", "REG_DWORD", "/d", "0", "/f"], capture_output=True)
     subprocess.run(["taskkill", "/IM", "explorer.exe", "/F"], capture_output=True)
     time.sleep(2)
-    run_medium("explorer.exe")
+    run_medium(r"C:\Windows\explorer.exe /NOUACCHECK")
     for _ in range(40):
         time.sleep(0.5)
         if u.FindWindowW("Shell_TrayWnd", None):
@@ -142,6 +142,7 @@ async def main():
             return
         await asyncio.sleep(2)
         e = u.FindWindowW("Shell_TrayWnd", None)
+        say("INFO", "escritorio", str(u.FindWindowW("Progman", None)))
         say("INFO", "niveles", f"Couchpad {level(up['pid'])}, Protegida {level(pid_of(u.FindWindowW(None, 'Protegida')))}, Normal {level(pid_of(u.FindWindowW(None, 'Normal')))}, Explorador {level(pid_of(e)) if e else '-'}")
         cfg = json.loads((Path(os.environ["APPDATA"]) / "Couchpad" / "config.json").read_text(encoding="utf-8"))
         async with h.ws_connect(f"{B}/ws?k={cfg['token']}&c=prueba") as ws:
