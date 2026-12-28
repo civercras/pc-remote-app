@@ -382,6 +382,7 @@ class WinApi:
             u.DestroyWindow(own)
             if took and self._free(10):
                 return True
+            log.info("Salida por el escritorio sin éxito (turno %s, escritorio %s)", took, bool(desk))
         tray = self.u.FindWindowW("Shell_TrayWnd", None)
         if tray:
             self.u.PostMessageW(tray, 0x111, 407, 0)                               # WM_COMMAND: mostrar el escritorio

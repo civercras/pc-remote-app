@@ -17,7 +17,7 @@ EXE = Path("dist/app/Couchpad/Couchpad.exe").resolve()
 B = "http://127.0.0.1:8765"
 u, k, a = ct.WinDLL("user32"), ct.WinDLL("kernel32", use_last_error=True), ct.WinDLL("advapi32", use_last_error=True)
 u.GetForegroundWindow.restype = w.HWND
-u.FindWindowW.restype = w.HWND
+u.FindWindowW.restype = u.GetShellWindow.restype = w.HWND
 u.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
 for f in ("SetForegroundWindow", "IsIconic"):
     getattr(u, f).argtypes = [w.HWND]
@@ -119,11 +119,10 @@ async def main():
     subprocess.run(["reg", "add", r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "/v", "AutoRestartShell", "/t", "REG_DWORD", "/d", "0", "/f"], capture_output=True)
     subprocess.run(["taskkill", "/IM", "explorer.exe", "/F"], capture_output=True)
     time.sleep(2)
-    run_medium(r"C:\Windows\explorer.exe /NOUACCHECK")
-    for _ in range(40):
-        time.sleep(0.5)
-        if u.FindWindowW("Shell_TrayWnd", None):
-            break
+    # el Explorador no arranca sin administrador en GitHub: una ventana normal hace de escritorio para Windows
+    (OUT / "desk.py").write_text("import tkinter as t, ctypes as c\nr=t.Tk(); r.title('Escritorio de prueba'); r.attributes('-toolwindow',1); r.geometry('1000x700+0+0'); r.update()\n"
+                                 "h=int(r.wm_frame(),16); c.windll.user32.SetShellWindow.argtypes=[c.c_void_p]; c.windll.user32.SetShellWindow(h); r.mainloop()\n", encoding="utf-8")
+    run_medium(f'"{sys.executable}" "{(OUT / "desk.py").resolve()}"')
     time.sleep(4)
     subprocess.Popen([sys.executable, "-c", WIN.format("Protegida", 80)])
     pid = run_medium(f'"{EXE}"')
@@ -142,7 +141,7 @@ async def main():
             return
         await asyncio.sleep(2)
         e = u.FindWindowW("Shell_TrayWnd", None)
-        say("INFO", "escritorio", str(u.FindWindowW("Progman", None)))
+        say("INFO", "escritorio", str(u.GetShellWindow()))
         say("INFO", "niveles", f"Couchpad {level(up['pid'])}, Protegida {level(pid_of(u.FindWindowW(None, 'Protegida')))}, Normal {level(pid_of(u.FindWindowW(None, 'Normal')))}, Explorador {level(pid_of(e)) if e else '-'}")
         cfg = json.loads((Path(os.environ["APPDATA"]) / "Couchpad" / "config.json").read_text(encoding="utf-8"))
         async with h.ws_connect(f"{B}/ws?k={cfg['token']}&c=prueba") as ws:
@@ -207,6 +206,7 @@ log = Path(os.environ["APPDATA"]) / "Couchpad" / "couchpad.log"
 (OUT / "protegidas.log").write_text(log.read_text(encoding="utf-8") if log.exists() else "sin registro", encoding="utf-8")
 subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Protegida", "/F"], capture_output=True)
 subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Normal", "/F"], capture_output=True)
+subprocess.run(["taskkill", "/FI", "WINDOWTITLE eq Escritorio de prueba", "/F"], capture_output=True)
 with open(OUT / "result.txt", "a", encoding="utf-8") as f:
     f.write("\n" + "\n".join(LINES))
 sys.exit(bool(bad))
