@@ -366,27 +366,35 @@ class WinApi:
             self.u.ShowWindow(back, self.SW_RESTORE)
             if self._free():
                 return True
-        # sin más ventanas: una propia, invisible, toma el turno del mismo modo y se lo pasa al escritorio
-        u, w = self.u, self.w
-        u.CreateWindowExW.restype = w.HWND
-        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [self.ct.c_int] * 4 + [w.HWND, w.HANDLE, w.HANDLE, self.ct.c_void_p]
-        u.DestroyWindow.argtypes = [w.HWND]
-        own = u.CreateWindowExW(0x80080, "STATIC", "Couchpad", 0x80000000, 0, 0, 1, 1, None, None, None, None)
-        if own:
-            u.ShowWindow(own, 7)
-            u.ShowWindow(own, self.SW_RESTORE)
-            took = self._free(10)
-            desk = u.GetShellWindow()
-            if took and desk:
-                u.SetForegroundWindow(desk)
-            u.DestroyWindow(own)
-            if took and self._free(10):
-                return True
-            log.info("Salida por el escritorio sin éxito (turno %s, escritorio %s)", took, bool(desk))
         tray = self.u.FindWindowW("Shell_TrayWnd", None)
         if tray:
             self.u.PostMessageW(tray, 0x111, 407, 0)                               # WM_COMMAND: mostrar el escritorio
             if self._free(40):
+                return True
+        # último recurso: una ventana propia casi invisible toma el turno y se lo pasa al escritorio
+        u, w = self.u, self.w
+        u.CreateWindowExW.restype = w.HWND
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [self.ct.c_int] * 4 + [w.HWND, w.HANDLE, w.HANDLE, self.ct.c_void_p]
+        u.DestroyWindow.argtypes = [w.HWND]
+        u.SwitchToThisWindow.argtypes = [w.HWND, w.BOOL]
+        own = u.CreateWindowExW(0x40000, "STATIC", "Couchpad", 0x10CF0000, -50, -50, 20, 20, None, None, None, None)
+        how = ""
+        if own:
+            for how in ("crear", "restaurar", "cambiar"):
+                if how == "restaurar":
+                    u.ShowWindow(own, 6)
+                    u.ShowWindow(own, self.SW_RESTORE)
+                elif how == "cambiar":
+                    u.SwitchToThisWindow(own, True)
+                if self._free(8):
+                    break
+            else:
+                how = ""
+            if how and u.GetShellWindow():
+                u.SetForegroundWindow(u.GetShellWindow())
+            u.DestroyWindow(own)
+            log.info("Salida con ventana propia: %s", how or "no")
+            if how and self._free(10):
                 return True
         log.info("No se pudo salir de la ventana protegida")
         return False
