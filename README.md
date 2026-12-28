@@ -19,6 +19,12 @@
 </p>
 
 <p align="center">
+  <a href="docs/video/couchpad-promo.mp4"><img src="docs/screenshots/promo.gif" width="300" alt="Animated pixel-art scene: someone in bed can't reach the mouse, so they use Couchpad on their phone"></a>
+</p>
+
+<p align="center"><a href="docs/video/couchpad-promo.mp4"><b>▶ Watch the 47-second video</b></a> (with sound)</p>
+
+<p align="center">
   <img src="docs/screenshots/hero.png" alt="Couchpad on three phones: light theme, dark theme and the PC switcher">
 </p>
 
