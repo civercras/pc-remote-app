@@ -1,0 +1,70 @@
+OK instalador código 0
+OK la app se abre sola {'app': 'mando', 'id': 'e652a53f526931a9', 'name': 'runnervm8z2it', 'v': '1.6', 'pid': 628} en 8 s
+OK regla de red 
+OK regla del nombre 
+OK inicio con Windows 
+OK config {"host": "runnervm8z2it", "mdns": "", "browser": "msedge.exe", "ip": "10.1.0.134"}
+OK /screen 54697 bytes
+OK /fonts/instrument-sans-600.woff2 16700 bytes
+OK / 156200 bytes
+OK latido 
+OK lista de ventanas {"t": "wins", "list": [{"title": "Couchpad", "exe": "couchpad.exe"}, {"title": "C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent", "exe": "wind
+OK lupa del ratón 
+OK la lupa se va al parar 
+OK una conexión por móvil 4002
+OK vincular espera respuesta 
+OK abrir dos veces 
+OK vincular se rechaza si se quita 
+OK cierre limpio 
+OK se cierra del todo 
+OK versión portátil 3 s
+OK arranca la versión anterior 
+OK actualizar encima de la anterior 
+OK tipo de red ['Tipo de red: pública']
+OK sin errores en el registro 
+OK [Lupa] no aparece si el ratón está quieto 
+OK [Lupa] aparece al mover 
+OK [Lupa] queda fuera de las capturas 0x11
+INFO [Lupa] puntero normal: antes 2, con la lupa 2
+OK [Lupa] no sale en la vista del móvil None
+OK [Lupa] no roba el foco ni los clics 
+OK [Lupa] amplía al doble 40 px -> 79 px
+OK [Lupa] fluidez 22 fotogramas por segundo (capturar 42 ms, dibujar 5 ms, esperar 0 ms)
+OK [Lupa] se va al quedarse quieto 
+OK [Lupa] vuelve el puntero normal 2
+OK [Lupa] apagar y encender seguido 
+OK [Lupa] al apagarla no queda nada 
+OK [Lupa] cierre brusco: el puntero vuelve con la lupa 2, después 2
+OK [Store] firma de prueba 
+OK [Store] se instala civercras.Couchpad_meck41x4415q6
+OK [Store] se abre {"app": "mando", "id": "ad3a645494abb4ac", "name": "runnervm8z2it", "v": "1.6", "pid": 6564}
+OK [Store] reglas de red del paquete TCP 8765 Any Allow | UDP 5353 Domain, Private Allow
+OK [Store] guarda sus ajustes C:\Users\runneradmin\AppData\Local\Packages\civercras.Couchpad_meck41x4415q6\LocalCache\Roaming\Couchpad
+OK [Store] /screen 
+OK [Store] / 
+OK [Store] /fonts/instrument-sans-600.woff2 
+OK [Store] inicio con Windows Store=True red=True inicio=[False, True, False]
+OK [Store] no toca el registro 
+OK [Store] cierre limpio 
+OK [Store] sin errores en el registro 
+OK [Store] se desinstala sin restos 
+OK [Protegidas] Couchpad arranca 
+INFO [Protegidas] escritorio 131366
+INFO [Protegidas] niveles Couchpad 0x2000, Protegida 0x3000, Normal 0x2000, Explorador -
+OK [Protegidas] la normal, delante Normal
+OK [Protegidas] no la marca como protegida {'t': 'win', 'title': 'Normal', 'exe': 'python.exe', 'lock': False, 'back': False}
+OK [Protegidas] al minimizar no se queda la protegida 'Escritorio de prueba'
+OK [Protegidas] el ratón sigue respondiendo 
+OK [Protegidas] ofrece volver a abrir {'t': 'win', 'title': 'Escritorio de prueba', 'exe': 'python.exe', 'lock': False, 'back': True}
+OK [Protegidas] la vuelve a abrir 'Normal'
+OK [Protegidas] y el botón vuelve a minimizar {'t': 'win', 'title': 'Normal', 'exe': 'python.exe', 'lock': False, 'back': False}
+OK [Protegidas] la protegida, delante Protegida
+OK [Protegidas] se avisa al móvil {'t': 'win', 'title': 'Protegida', 'exe': 'python.exe', 'lock': True, 'back': False}
+INFO [Protegidas] ratón con la protegida delante False
+OK [Protegidas] se sale de ella 'Normal'
+OK [Protegidas] el ratón vuelve 
+OK [Protegidas] vuelve a la última normal 'Normal'
+OK [Protegidas] solo queda la protegida Protegida
+INFO [Protegidas] sin más ventanas (aquí no hay Explorador) 'Protegida'WACK: WARNING
+WACK FAIL: Blocked executables - File _internal\python312.dll contains a reference to a "Launch Process" related API kernel32.dll!CreateProcessW / File _internal\python312.dll contains a reference to a "Launch Process" related API shell32.dll!ShellExecuteW / File _internal\tcl86t.dll contains a reference to a "Launch Process" related API kernel32.dll!CreateProcessW / File Couchpad.exe contains a reference to a "Launch Process" related API kernel32.dll!CreateProcessW / File Couchpad.exe contains a blocked executable reference to "CSI". / File Couchpad.exe contains a blocked executable reference to "dnX". / File Couchpad.exe contains a blocked executable reference to "ReG". / File Couchpad.exe contains a blocked executable reference to "cMd". / File libcrypto-3.dll contains a blocked executable reference to "cmd". / File libssl-3.dll contains a blocked executable reference to "cmd". / File python312.dll contains a blocked executable reference to "cSI". / File python312.dll contains a blocked executable reference to "cmd". / File tcl86t.dll contains a blocked executable reference to "reg". / File tcl86t.dll contains a blocked executable reference to "cmd". / File tcl86t.dll contains a blocked executable reference to "cmd.exe". / File tk86t.dll contains a blocked executable reference to "cmd". / File ucrtbase.dll contains a blocked executable reference to "cmd.exe". / File ucrtbase.dll contains a blocked executable reference to "CDb". / File unicodedata.pyd contains a blocked executable reference to "CSI". / File unicodedata.pyd contains a blocked executable reference to "BASH". / File _socket.pyd contains a blocked executable reference to "cmd". / File msgcat-1.6.1.tm contains a blocked executable reference to "cmd". / File tcltest-2.5.8.tm contains a blocked executable reference to "cmd". / File auto.tcl contains a blocked executable reference to "cmd". / File history.tcl contains a blocked executable reference to "cmd". / File init.tcl contains a blocked executable reference to "cmd.exe". / File init.tcl contains a blocked executable reference to "cmd". / File package.tcl contains a blocked executable reference to "cmd". / File safe.tcl contains a blocked executable reference to "cmd". / File tm.tcl contains a blocked executable reference to "cmd". / File button.tcl contains a blocked executable reference to "cmd". / File comdlg.tcl contains a blocked executable reference to "cmd". / File console.tcl contains a blocked executable reference to "Cmd". / File obsolete.tcl contains a blocked executable reference to "cmd". / File scrlbar.tcl contains a blocked executable reference to "cmd". / File tearoff.tcl contains a blocked executable reference to "cmd". / File tk.tcl contains a blocked executable reference to "cmd". / File unsupported.tcl contains a blocked executable reference to "cmd". / File scrollbar.tcl contains a blocked executable reference to "cmd".
+WACK WARNING: DPIAwarenessValidation - File Couchpad.exe neither has PerMonitorV2 manifested in the manifest nor calls into DPI Awareness APIs for ex: user32!SetProcessDpiAwarenessContext or user32!SetThreadDpiAwarenessContext. / The app civercras.Couchpad_1.6.0.0_x64__meck41x4415q6 is not DPI Aware.
