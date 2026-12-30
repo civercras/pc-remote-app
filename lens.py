@@ -59,12 +59,18 @@ def compose(content, mask, frame):
     return ImageChops.add(ImageChops.multiply(opaque(content), mask), frame)
 
 
+def over(top, back):
+    """La lupa sobre lo que hay detrás en la pantalla: así el borde y la sombra salen suaves en una ventana opaca."""
+    inv = ImageChops.invert(top.getchannel("A"))
+    return opaque(ImageChops.add(top, ImageChops.multiply(opaque(back), Image.merge("RGBA", [inv] * 4))))
+
+
 class Lens:
     def __init__(self):
         self.on = False
         self.thread = None
         self.visible = False          # para las pruebas
-        self.last = None              # último fotograma (lado, bytes BGRA premultiplicados, x, y)
+        self.last = None              # último fotograma (lado, bytes BGRA, x, y)
         self.error = None
         self.lock = threading.Lock()
 
@@ -100,11 +106,12 @@ class _Win:
         from ctypes import wintypes as w
         self.ct, self.w, self.lens = ct, w, lens
         # copias propias de las DLL: los tipos que se declaran aquí no afectan al resto de la app
-        self.u, self.g = ct.WinDLL("user32"), ct.WinDLL("gdi32")
+        self.u, self.g = ct.WinDLL("user32", use_last_error=True), ct.WinDLL("gdi32")
         V, I, U = ct.c_void_p, ct.c_int, ct.c_uint
 
-        class BLEND(ct.Structure):
-            _fields_ = [("op", ct.c_ubyte), ("flags", ct.c_ubyte), ("alpha", ct.c_ubyte), ("fmt", ct.c_ubyte)]
+        class WNDCLASS(ct.Structure):
+            _fields_ = [("style", U), ("proc", V), ("x1", I), ("x2", I), ("inst", V), ("icon", V), ("cursor", V), ("brush", V),
+                        ("menu", w.LPCWSTR), ("name", w.LPCWSTR)]
 
         class CURSORINFO(ct.Structure):
             _fields_ = [("size", w.DWORD), ("flags", w.DWORD), ("cur", V), ("pt", w.POINT)]
@@ -116,7 +123,7 @@ class _Win:
             _fields_ = [("size", w.DWORD), ("wd", w.LONG), ("ht", w.LONG), ("planes", w.WORD), ("bits", w.WORD),
                         ("comp", w.DWORD), ("img", w.DWORD), ("x", w.LONG), ("y", w.LONG), ("used", w.DWORD), ("imp", w.DWORD),
                         ("colors", w.DWORD * 3)]
-        self.BLEND, self.CURSORINFO, self.ICONINFO, self.BMI = BLEND, CURSORINFO, ICONINFO, BMI
+        self.WNDCLASS, self.CURSORINFO, self.ICONINFO, self.BMI = WNDCLASS, CURSORINFO, ICONINFO, BMI
 
         def sig(dll, name, res, *args):
             f = getattr(dll, name)
@@ -127,7 +134,12 @@ class _Win:
         sig(u, "ShowWindow", w.BOOL, V, I)
         sig(u, "SetWindowPos", w.BOOL, V, V, I, I, I, I, U)
         sig(u, "SetWindowDisplayAffinity", w.BOOL, V, w.DWORD)
-        sig(u, "UpdateLayeredWindow", w.BOOL, V, V, ct.POINTER(w.POINT), ct.POINTER(w.SIZE), V, ct.POINTER(w.POINT), w.DWORD, ct.POINTER(BLEND), w.DWORD)
+        sig(u, "SetLayeredWindowAttributes", w.BOOL, V, w.DWORD, ct.c_ubyte, w.DWORD)
+        sig(u, "RegisterClassW", w.WORD, ct.POINTER(WNDCLASS))
+        sig(u, "SetWindowRgn", I, V, V, w.BOOL)
+        sig(u, "IsWindowVisible", w.BOOL, V)
+        sig(g, "CreateEllipticRgn", V, I, I, I, I)
+        sig(g, "CombineRgn", I, V, V, V, I)
         sig(u, "GetDC", V, V)
         sig(u, "ReleaseDC", I, V, V)
         sig(u, "GetCursorInfo", w.BOOL, ct.POINTER(CURSORINFO))
@@ -146,6 +158,10 @@ class _Win:
         sig(g, "DeleteObject", w.BOOL, V)
         sig(g, "CreateDIBSection", V, V, ct.POINTER(BMI), U, ct.POINTER(V), V, w.DWORD)
         sig(g, "BitBlt", w.BOOL, V, I, I, I, I, V, I, I, w.DWORD)
+        try:
+            self.flush = ct.WinDLL("dwmapi").DwmFlush          # espera al siguiente refresco de pantalla
+        except (OSError, AttributeError):
+            self.flush = lambda: None
         self.mag = None
         try:
             m = ct.WinDLL("Magnification.dll")
@@ -216,22 +232,34 @@ class _Win:
         ct, w, u, g, lens = self.ct, self.w, self.u, self.g, self.lens
         d = size_for(u.GetSystemMetrics(1))
         side, pad, mask, frame = art(d)
-        src = int(d / ZOOM) + 2
+        # clase propia: no pinta nada por su cuenta y todos los mensajes van al comportamiento normal de Windows
+        wc = self.WNDCLASS(proc=ct.cast(u.DefWindowProcW, ct.c_void_p).value, name="CouchpadLens")
+        u.RegisterClassW(ct.byref(wc))
         # por capas, no recibe clics, sin barra de tareas, sin foco, siempre encima
-        hwnd = u.CreateWindowExW(0x80000 | 0x20 | 0x80 | 0x08000000 | 0x8, "Static", "Couchpad lens", 0x80000000,
+        hwnd = u.CreateWindowExW(0x80000 | 0x20 | 0x80 | 0x08000000 | 0x8, "CouchpadLens", "Couchpad lens", 0x80000000,
                                  0, 0, side, side, None, None, None, None)
         if not hwnd:
-            raise OSError("CreateWindowEx")
+            raise OSError(f"CreateWindowEx {ct.get_last_error()}")
+        # Transparencia uniforme, no por píxel: Windows solo deja excluir de las capturas las ventanas de este tipo
+        u.SetLayeredWindowAttributes(hwnd, 0, 0, 2)
+        ct.set_last_error(0)
         zoom = bool(u.SetWindowDisplayAffinity(hwnd, 0x11))     # fuera de las capturas (Windows 10 2004 o posterior)
-        if not zoom:
-            log.info("Este Windows no deja excluir la lupa de las capturas: solo se muestra el marco")
-        blank = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        small_dc, small_px = self.dib(src)
+        rgn = g.CreateEllipticRgn(0, 0, side + 1, side + 1)
+        if not zoom:                                             # sin eso se vería a sí misma: solo un aro, sin lupa
+            log.info("Este Windows no deja excluir la lupa de las capturas (error %s): solo se muestra el marco", ct.get_last_error())
+            t = pad + max(4, d // 50)
+            rgn = g.CreateEllipticRgn(pad, pad, side - pad + 1, side - pad + 1)
+            hole = g.CreateEllipticRgn(t, t, side - t + 1, side - t + 1)
+            g.CombineRgn(rgn, rgn, hole, 4)
+            g.DeleteObject(hole)
+        u.SetWindowRgn(hwnd, rgn, False)                         # desde aquí la región es de Windows
+        ring = Image.new("RGBA", (side, side), (250, 250, 250, 255))
+        back_dc, back_px = self.dib(side)
         big_dc, big_px = self.dib(side)
         restore = lambda: self.pointer(True)
         atexit.register(restore)
         ci, msg = self.CURSORINFO(size=ct.sizeof(self.CURSORINFO)), w.MSG()
-        anchor, moved, alpha, shown, prev = None, 0.0, 0.0, False, time.perf_counter()
+        anchor, moved, alpha, shown, told, prev = None, 0.0, 0.0, False, False, time.perf_counter()
         try:
             while lens.on:
                 while u.PeekMessageW(ct.byref(msg), None, 0, 0, 1):
@@ -254,38 +282,50 @@ class _Win:
                         shown = lens.visible = False
                     time.sleep(0.02)
                     continue
+                left, top = x - side // 2, y - side // 2
+                ok = True
                 if zoom:
                     dc = u.GetDC(None)
-                    g.BitBlt(small_dc, 0, 0, src, src, dc, x - src // 2, y - src // 2, 0x00CC0020)
+                    ok = g.BitBlt(back_dc, 0, 0, side, side, dc, left, top, 0x00CC0020)
                     u.ReleaseDC(None, dc)
                     g.GdiFlush()                                 # GDI trabaja por lotes: hay que esperar antes de leer los píxeles
-                    im = Image.frombuffer("RGBA", (src, src), ct.string_at(small_px, src * src * 4), "raw", "RGBA", 0, 1)
+                    back = Image.frombuffer("RGBA", (side, side), ct.string_at(back_px, side * side * 4), "raw", "RGBA", 0, 1)
                     # el píxel que señala el ratón queda justo en el centro
-                    half, c = side / 2 / ZOOM, src // 2 + 0.5
-                    im = opaque(im).transform((side, side), Image.AFFINE, (1 / ZOOM, 0, c - half, 0, 1 / ZOOM, c - half), Image.BILINEAR)
+                    c = side / 2 * (1 - 1 / ZOOM) + 0.5 / ZOOM
+                    im = opaque(back).transform((side, side), Image.AFFINE, (1 / ZOOM, 0, c, 0, 1 / ZOOM, c), Image.BILINEAR)
                     ct.memmove(big_px, im.tobytes(), side * side * 4)
                     cur = self.cursor(ci.cur) if ci.cur else None
                     if cur:
                         u.DrawIconEx(big_dc, side // 2 - cur[2], side // 2 - cur[3], cur[0], cur[1], cur[1], 0, None, 3)
                     g.GdiFlush()
                     im = Image.frombuffer("RGBA", (side, side), ct.string_at(big_px, side * side * 4), "raw", "RGBA", 0, 1)
-                    im = compose(im, mask, frame)
+                    im = over(compose(im, mask, frame), back)
                 else:
-                    im = ImageChops.add(blank, frame)
+                    im = ring
                 raw = im.tobytes()
                 ct.memmove(big_px, raw, len(raw))
-                pos, size, zero = w.POINT(x - side // 2, y - side // 2), w.SIZE(side, side), w.POINT(0, 0)
-                a = alpha * alpha * (3 - 2 * alpha)
-                bl = self.BLEND(0, 0, int(255 * a), 1)
-                u.UpdateLayeredWindow(hwnd, None, ct.byref(pos), ct.byref(size), big_dc, ct.byref(zero), 0, ct.byref(bl), 2)
-                if not shown:
-                    u.ShowWindow(hwnd, 8)                        # sin robar el foco
-                    u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x13)   # por encima de todo
+                u.SetLayeredWindowAttributes(hwnd, 0, int(255 * alpha * alpha * (3 - 2 * alpha)), 2)
+                first = not shown
+                if first:
+                    u.SetWindowPos(hwnd, -1, left, top, 0, 0, 0x1 | 0x10 | 0x40)          # por encima de todo y sin robar el foco
                     shown = lens.visible = True
+                else:
+                    u.SetWindowPos(hwnd, None, left, top, 0, 0, 0x1 | 0x4 | 0x8 | 0x10 | 0x100)   # mover sin repintar
+                dc = u.GetDC(hwnd)
+                drawn = g.BitBlt(dc, 0, 0, side, side, big_dc, 0, 0, 0x00CC0020)
+                u.ReleaseDC(hwnd, dc)
+                g.GdiFlush()
+                if first and not told:
+                    told = True
+                    log.info("Lupa en pantalla: visible=%s captura=%s dibujo=%s aumento=%s lado=%s puntero=%s",
+                             u.IsWindowVisible(hwnd), ok, drawn, zoom, side, bool(zoom and cur))
                 if zoom:
                     self.pointer(not (live and cur))              # si no hay puntero grande, se deja el normal
-                lens.last = (side, raw, pos.x, pos.y)
-                time.sleep(max(0.001, 1 / 60 - (time.perf_counter() - now)))
+                lens.last = (side, raw, left, top)
+                self.flush()
+                spent = time.perf_counter() - now
+                if spent < 0.006:                                # sin refresco al que esperar
+                    time.sleep(1 / 60 - spent)
         finally:
             self.pointer(True)
             atexit.unregister(restore)

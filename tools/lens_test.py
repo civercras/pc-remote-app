@@ -84,7 +84,6 @@ def main():
     ln.set(True)
     time.sleep(1)
     check("no aparece si el ratón está quieto", not ln.visible, str(ln.error or ""))
-    n = [0]
     wiggle(500, 400, 1)
     seen = set()
     t = time.time()
@@ -112,10 +111,8 @@ def main():
         row = [rgb.getpixel((i, side // 2 - 30)) for i in range(side)]
         red = sum(1 for p in row if p[0] > 200 and p[1] < 60 and p[2] < 60)
         check("amplía al doble", 76 <= red <= 84, f"40 px -> {red} px")
-        black = im.getchannel("A").point(lambda v: 255 - v)
         full = during.copy()
-        box = (x, y, x + side, y + side)
-        full.paste(ImageChops.add(ImageChops.multiply(during.crop(box), Image.merge("RGB", [black] * 3)), rgb), box[:2])
+        full.paste(rgb, (x, y))
         full.save(OUT / "lupa.png")
         rgb.save(OUT / "lupa-sola.png")
     check("fluidez", len(seen) > 20, f"{len(seen) / 0.8:.0f} fotogramas por segundo")
