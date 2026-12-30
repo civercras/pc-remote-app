@@ -73,6 +73,7 @@ class Lens:
         self.thread = None
         self.visible = False          # para las pruebas
         self.last = None              # último fotograma (lado, bytes BGRA, x, y)
+        self.frames = 0               # fotogramas dibujados, para medir la fluidez
         self.error = None
         self.state = "sin empezar"    # para el registro de pruebas
         self.lock = threading.Lock()
@@ -353,6 +354,7 @@ class _Win:
                 if zoom:
                     self.pointer(not (live and cur and alpha > 0.7))              # si no hay puntero grande, se deja el normal
                 lens.last = (side, raw, left, top)
+                lens.frames += 1
                 self.flush()
                 spent = time.perf_counter() - now
                 if spent < 0.006:                                # sin refresco al que esperar
