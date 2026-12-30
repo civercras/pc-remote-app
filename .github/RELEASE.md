@@ -1,11 +1,17 @@
 ## Download
 
-- **`Couchpad-Setup.exe`** (recommended): installs Couchpad and opens it with a QR code. Scan it with your phone and you're done.
+- **[Microsoft Store](https://apps.microsoft.com/detail/9PCFPKPJDK4Q)** (easiest): no warnings, and it updates itself. New versions can take a few days to appear there. If you already use the `.exe` version, uninstall it first.
+- **`Couchpad-Setup.exe`**: installs Couchpad and opens it with a QR code. Scan it with your phone and you're done.
 - **`Couchpad.exe`**: portable version, a single file with no install.
 
 Nothing to install on the phone. If you already use Couchpad, your settings and paired phone carry over.
 
 > **"Windows protected your PC"?** The app isn't signed with a paid certificate yet. Click **More info → Run anyway**. The full source is in this repository.
+
+## What's new in 1.6
+
+- **Cursor magnifier.** A round lens follows the mouse and shows what's under it at double size, so you can read it from the couch. It fades away when the mouse stops. It replaces the yellow ring: turn it on in Settings on the phone.
+- **Snappier trackpad.** Phones put their Wi-Fi to sleep between touches, so the first move could arrive late and jump. The phone now wakes the connection the moment you touch it.
 
 ## What's new in 1.5.2
 

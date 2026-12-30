@@ -30,7 +30,7 @@ from aiohttp import web, WSMsgType
 
 from lens import Lens
 
-VERSION = "1.5.2"
+VERSION = "1.6"
 FROZEN = getattr(sys, "frozen", False)               # True dentro del .exe
 
 

@@ -35,6 +35,7 @@ Couchpad is free and open source.
 - Volume, keyboard and copy and paste
 - Lock, sleep, restart or shut down from bed
 - Switch between several PCs from the same phone
+- A magnifier that follows the mouse, so you can read it from the couch
 - Dark and light themes, and a hidden one
 - English and Spanish
 
@@ -71,10 +72,15 @@ Couchpad es gratis y de código abierto.
 - Volumen, teclado, copiar y pegar
 - Bloquea, suspende, reinicia o apaga desde la cama
 - Cambia entre varios PCs con el mismo móvil
+- Una lupa que sigue al ratón, para leer desde el sofá
 - Tema oscuro, claro y uno escondido
 - En español y en inglés
 
 **Términos de búsqueda**: mando a distancia · control remoto · ratón inalámbrico · touchpad · mando móvil · sofá · teclado
+
+## What's new in 1.6 / Novedades de la 1.6
+EN: A round magnifier can follow your mouse, so you can read the screen from the couch. Turn it on in Settings on the phone. The trackpad also responds faster to the first touch.
+ES: Una lupa redonda puede seguir al ratón para que leas la pantalla desde el sofá. Actívala en Ajustes, en el móvil. Además, el trackpad responde antes al primer toque.
 
 ## Screenshot captions (EN / ES)
 1. Your phone moves the mouse. / Tu móvil mueve el ratón.

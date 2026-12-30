@@ -275,7 +275,10 @@ class _Win:
             g.CombineRgn(rgn, rgn, hole, 4)
             g.DeleteObject(hole)
         u.SetWindowRgn(hwnd, rgn, False)                         # desde aquí la región es de Windows
-        ring = Image.new("RGBA", (side, side), (250, 250, 250, 255))
+        ring = Image.new("RGBA", (side, side), (20, 20, 20, 255))         # aro claro con filo oscuro: se ve sobre cualquier fondo
+        ImageDraw.Draw(ring).ellipse([pad + 2, pad + 2, side - pad - 2, side - pad - 2], fill=(250, 250, 250, 255))
+        t = pad + max(4, d // 50)
+        ImageDraw.Draw(ring).ellipse([t - 2, t - 2, side - t + 2, side - t + 2], fill=(20, 20, 20, 255))
         back_dc, back_px = self.dib(side)
         big_dc, big_px = self.dib(side)
         restore = lambda: self.pointer(True)
