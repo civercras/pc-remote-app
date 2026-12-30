@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>⬇ Download for Windows</b></a> ·
+  <a href="https://apps.microsoft.com/detail/9PCFPKPJDK4Q"><b>⬇ Get it from Microsoft Store</b></a> ·
   <a href="https://civercras.github.io/couchpad/">Website</a> ·
   <a href="#features">Features</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -42,7 +42,7 @@ Remote desktop apps mirror your screen, but controlling a PC from the couch with
 
 ## Getting started
 
-1. Download **`Couchpad-Setup.exe`** from [Releases](../../releases/latest) and run it. Windows asks for permission **once**, so your phone can connect.
+1. Install Couchpad from the **[Microsoft Store](https://apps.microsoft.com/detail/9PCFPKPJDK4Q)**, or download **`Couchpad-Setup.exe`** from [Releases](../../releases/latest). If you already have the `.exe` version, uninstall it before moving to the Store one. Windows asks for permission **once**, so your phone can connect.
 2. Couchpad opens with a **QR code**. Scan it with your phone's camera. The phone must be on the same Wi-Fi as the PC.
 3. Optional: in Chrome, tap **⋮ → Add to Home screen** to get an app icon.
 
