@@ -40,7 +40,6 @@ def art(d):
 
     r = d / 2
     inner, outer, edge = disc(r - ring), disc(r), disc(r + 1)
-    zero = Image.new("L", (side, side), 0)
     border = ImageChops.subtract(outer, inner)                                   # borde claro
     line = ImageChops.subtract(edge, outer).point(lambda v: v * 90 // 255)       # línea oscura: se ve sobre fondos claros
     shadow = disc(r, pad / 3.2, pad / 5).point(lambda v: v * 110 // 255)
@@ -50,10 +49,14 @@ def art(d):
     return side, pad, Image.merge("RGBA", [inner] * 4), Image.merge("RGBA", [white, white, white, alpha])
 
 
+def opaque(im):
+    """GDI deja el alfa a cero. Sin esto, Pillow da por transparente la captura al ampliarla y sale negra."""
+    return ImageChops.add(im, Image.new("RGBA", im.size, (0, 0, 0, 255)))
+
+
 def compose(content, mask, frame):
     """Contenido (BGRA, sin alfa útil) recortado en círculo, con el marco encima. Premultiplicado."""
-    opaque = ImageChops.add(content, Image.new("RGBA", content.size, (0, 0, 0, 255)))
-    return ImageChops.add(ImageChops.multiply(opaque, mask), frame)
+    return ImageChops.add(ImageChops.multiply(opaque(content), mask), frame)
 
 
 class Lens:
@@ -130,6 +133,7 @@ class _Win:
         sig(u, "GetCursorInfo", w.BOOL, ct.POINTER(CURSORINFO))
         sig(u, "GetIconInfo", w.BOOL, V, ct.POINTER(ICONINFO))
         sig(u, "CopyImage", V, V, U, I, I, U)
+        sig(u, "LoadCursorW", V, V, V)
         sig(u, "DestroyCursor", w.BOOL, V)
         sig(u, "DrawIconEx", w.BOOL, V, I, I, V, I, I, U, V, U)
         sig(u, "PeekMessageW", w.BOOL, ct.POINTER(w.MSG), V, U, U, U)
@@ -174,20 +178,29 @@ class _Win:
                 self.hidden = not show
 
     def cursor(self, h):
-        """Puntero actual a mayor tamaño -> (cursor, ancho, alto, punto activo x, y) o None."""
+        """Puntero actual a mayor tamaño -> (cursor, ancho, alto, punto activo x, y, propio) o None."""
         if h in self.cur_cache:
             return self.cur_cache[h]
         ct, u = self.ct, self.u
         out = None
         base = max(16, u.GetSystemMetrics(13))
         n = int(base * ZOOM)
-        big = u.CopyImage(h, 2, n, n, 0x4000)        # LR_COPYFROMRESOURCE: usa el dibujo grande si lo hay
         ii = self.ICONINFO()
-        if big and u.GetIconInfo(big, ct.byref(ii)):
-            for b in (ii.mask, ii.color):
-                if b:
-                    self.g.DeleteObject(b)
-            out = (big, n, ii.hx, ii.hy)
+        arrow = u.LoadCursorW(None, 32512)
+        for c, own in ((h, True), (h, False), (arrow, True), (arrow, False)):
+            # copia con el dibujo grande del propio puntero; si no se puede, el normal estirado o la flecha de siempre
+            big = u.CopyImage(c, 2, n, n, 0x4000) if own else c
+            if not big:
+                continue
+            if u.GetIconInfo(big, ct.byref(ii)):
+                for b in (ii.mask, ii.color):
+                    if b:
+                        self.g.DeleteObject(b)
+                k = 1 if own else ZOOM
+                out = (big, n, int(ii.hx * k), int(ii.hy * k), own)
+                break
+            if own:
+                u.DestroyCursor(big)
         if len(self.cur_cache) > 24:
             self.drop_cursors()
         self.cur_cache[h] = out
@@ -195,7 +208,7 @@ class _Win:
 
     def drop_cursors(self):
         for c in self.cur_cache.values():
-            if c:
+            if c and c[4]:
                 self.u.DestroyCursor(c[0])
         self.cur_cache.clear()
 
@@ -245,10 +258,11 @@ class _Win:
                     dc = u.GetDC(None)
                     g.BitBlt(small_dc, 0, 0, src, src, dc, x - src // 2, y - src // 2, 0x00CC0020)
                     u.ReleaseDC(None, dc)
+                    g.GdiFlush()                                 # GDI trabaja por lotes: hay que esperar antes de leer los píxeles
                     im = Image.frombuffer("RGBA", (src, src), ct.string_at(small_px, src * src * 4), "raw", "RGBA", 0, 1)
                     # el píxel que señala el ratón queda justo en el centro
                     half, c = side / 2 / ZOOM, src // 2 + 0.5
-                    im = im.transform((side, side), Image.AFFINE, (1 / ZOOM, 0, c - half, 0, 1 / ZOOM, c - half), Image.BILINEAR)
+                    im = opaque(im).transform((side, side), Image.AFFINE, (1 / ZOOM, 0, c - half, 0, 1 / ZOOM, c - half), Image.BILINEAR)
                     ct.memmove(big_px, im.tobytes(), side * side * 4)
                     cur = self.cursor(ci.cur) if ci.cur else None
                     if cur:
@@ -269,7 +283,7 @@ class _Win:
                     u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x13)   # por encima de todo
                     shown = lens.visible = True
                 if zoom:
-                    self.pointer(not live)
+                    self.pointer(not (live and cur))              # si no hay puntero grande, se deja el normal
                 lens.last = (side, raw, pos.x, pos.y)
                 time.sleep(max(0.001, 1 / 60 - (time.perf_counter() - now)))
         finally:
