@@ -806,7 +806,7 @@ const EN = {
 "Alta": "High",
 "Trackpad con el móvil en horizontal": "Trackpad side in landscape",
 "En el PC": "On the PC",
-"Resaltar el cursor para verlo de lejos": "Highlight the cursor so you can see it from afar",
+"Lupa en el cursor al moverlo": "Magnify around the cursor as it moves",
 "Apariencia": "Appearance",
 "Auto": "Auto",
 "Oscuro": "Dark",
@@ -1866,7 +1866,7 @@ function openSettings(){
     seg("padSide", [["left",tr("Izquierda"),"padleft"],["right",tr("Derecha"),"padright"]], applyTheme);
 
     sect(tr("En el PC"));
-    toggle(tr("Resaltar el cursor para verlo de lejos"), "halo", () => send({t:"halo", on:S.halo}));
+    toggle(tr("Lupa en el cursor al moverlo"), "halo", () => send({t:"halo", on:S.halo}));
 
     sect(tr("Idioma"));
     seg("lang", [["auto","Auto"],["en","English"],["es","Español"]], () => setTimeout(() => location.reload(), 150));

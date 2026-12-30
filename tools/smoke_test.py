@@ -93,6 +93,18 @@ async def main():
                     pass
             check("latido", "pong" in got)
             check("lista de ventanas", "wins" in got, json.dumps(got.get("wins"))[:160])
+            import ctypes
+            await ws.send_json({"t": "halo", "on": True})
+            await asyncio.sleep(1)
+            for i in range(12):
+                await ws.send_json({"t": "m", "x": 6, "y": 3, "dx": 6, "dy": 3})
+                await asyncio.sleep(0.03)
+            find = ctypes.windll.user32.FindWindowW
+            lens = find(None, "Couchpad lens")
+            check("lupa del ratón", bool(lens) and bool(ctypes.windll.user32.IsWindowVisible(lens)))
+            await asyncio.sleep(2)
+            check("la lupa se va al parar", bool(lens) and not ctypes.windll.user32.IsWindowVisible(lens))
+            await ws.send_json({"t": "halo", "on": False})
             time.sleep(1)
             shot("2-movil-conectado")
             async with h.ws_connect(f"{B}/ws?k={k}&c=movil") as ws2:

@@ -147,7 +147,7 @@ YouTube, Netflix, Prime Video, Disney+, Twitch, Spotify and your default browser
 ### And also
 
 - **Type from your phone**: when a text box is active on the PC, a **Write** button appears. Use your phone's keyboard, or dictate.
-- **Cursor halo**: a big ring around the mouse pointer, so you can find it from across the room.
+- **Cursor magnifier**: a round lens follows the mouse and enlarges what's under it, so you can read it from across the room. It fades away when the mouse stops.
 - **Haptics**: every action has its own vibration pattern, so you can use the app without looking at it.
 - **Copy, paste, undo, select all and save** in the keyboard panel, along with a full set of special keys.
 
@@ -206,7 +206,7 @@ On every push to `main`, a GitHub Actions workflow builds both files on Windows,
 - The interface is in **English** and **Spanish**. It follows your phone's language, and you can switch it in Settings. The PC side (window and tray menu) follows the Windows language.
 - Couchpad controls a **Windows** PC. The phone side works in any modern mobile browser; it's designed and tested for Android with Chrome.
 - Windows doesn't let normal apps control windows that run as administrator, such as Task Manager. When one is in front, the phone says so and offers to leave it.
-- Some things depend on Windows and the app you're using: a few browsers don't report text fields (so the **Write** button may not appear there), and the cursor halo can't draw over exclusive-fullscreen games.
+- Some things depend on Windows and the app you're using: a few browsers don't report text fields (so the **Write** button may not appear there), and the cursor magnifier can't draw over exclusive-fullscreen games or enlarge copy-protected video.
 
 ## License
 

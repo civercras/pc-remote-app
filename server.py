@@ -28,6 +28,8 @@ from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
+from lens import Lens
+
 VERSION = "1.5.2"
 FROZEN = getattr(sys, "frozen", False)               # True dentro del .exe
 
@@ -737,61 +739,6 @@ class RealInput:
                 self.kb.release(k)
 
 
-class Halo:
-    """Anillo amarillo alrededor del cursor para verlo de lejos. Ventana transparente que no recibe clics."""
-
-    def __init__(self):
-        self.on = False
-        self.thread = None
-
-    def set(self, on):
-        self.on = bool(on)
-        if self.on and not (self.thread and self.thread.is_alive()) and IS_WIN:
-            self.thread = threading.Thread(target=self._run, daemon=True)
-            self.thread.start()
-        log.info("Cursor resaltado: %s", "sí" if self.on else "no")
-
-    def _run(self):
-        try:
-            import ctypes
-            import tkinter as tk
-            from ctypes import wintypes as w
-            u = ctypes.windll.user32
-            root = tk.Tk()
-            root.overrideredirect(True)
-            root.attributes("-topmost", True)
-            key = "#FF00FF"                                  # este color se vuelve transparente
-            root.configure(bg=key)
-            root.attributes("-transparentcolor", key)
-            size = max(100, root.winfo_screenheight() // 8)
-            c = tk.Canvas(root, width=size, height=size, bg=key, highlightthickness=0)
-            c.pack()
-            m = 8
-            c.create_oval(m - 3, m - 3, size - m + 3, size - m + 3, outline="#111111", width=3)   # borde oscuro: se ve sobre fondos claros
-            c.create_oval(m, m, size - m, size - m, outline="#FFD60A", width=max(6, size // 16))
-            c.create_oval(m + 9, m + 9, size - m - 9, size - m - 9, outline="#111111", width=2)
-            root.update_idletasks()
-            hwnd = u.GetParent(root.winfo_id())
-            u.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]
-            u.SetWindowLongW.argtypes = [w.HWND, ctypes.c_int, ctypes.c_long]
-            ex = u.GetWindowLongW(hwnd, -20)
-            u.SetWindowLongW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x08000000)   # capas, transparente a clics, sin barra de tareas, sin foco
-            pt = w.POINT()
-
-            def tick():
-                if not self.on:
-                    root.destroy()
-                    return
-                u.GetCursorPos(ctypes.byref(pt))
-                root.geometry(f"{size}x{size}+{pt.x - size // 2}+{pt.y - size // 2}")
-                root.attributes("-topmost", True)
-                root.after(16, tick)
-            tick()
-            root.mainloop()
-        except Exception as e:
-            log.warning("No se pudo resaltar el cursor: %s", e)
-
-
 class Volume:
     """Volumen del sistema con pycaw. Si no está instalado, la app usa las teclas de volumen."""
 
@@ -1274,6 +1221,8 @@ async def ws_handler(request):
         s.release_all()
         if live.get(cid) is ws:
             del live[cid]
+        if not live:
+            request.app["halo"].set(False)      # sin móvil no hay lupa; vuelve sola al reconectar
         log.info("Móvil desconectado: %s", request.remote)
     return ws
 
@@ -1832,7 +1781,7 @@ def main():
             volume = None
             log.warning("Volumen exacto no disponible (instala pycaw); se usarán las teclas de volumen: %s", e)
     app["cfg"], app["inp"], app["winapi"], app["grabber"], app["volume"] = cfg, inp, winapi, grabber, volume
-    app["halo"] = Halo()
+    app["halo"] = Lens()
     app.router.add_get("/", index)
     app.router.add_get("/config", config)
     app.router.add_get("/manifest.webmanifest", manifest)
