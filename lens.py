@@ -8,12 +8,14 @@ import logging
 import sys
 import threading
 import time
+import traceback
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 log = logging.getLogger("mando")
 IS_WIN = sys.platform == "win32"
 
+DEBUG = False         # solo en versiones de prueba: apunta en el registro dónde está la lupa
 ZOOM = 2.0            # aumento
 STILL = 1.1           # segundos quieto antes de desaparecer
 FADE_IN, FADE_OUT = 0.12, 0.28
@@ -72,6 +74,7 @@ class Lens:
         self.visible = False          # para las pruebas
         self.last = None              # último fotograma (lado, bytes BGRA, x, y)
         self.error = None
+        self.state = "sin empezar"    # para el registro de pruebas
         self.lock = threading.Lock()
 
     def set(self, on):
@@ -82,7 +85,21 @@ class Lens:
             if self.on and self.thread is None and IS_WIN:
                 self.thread = threading.Thread(target=self._run, daemon=True)
                 self.thread.start()
+                if DEBUG:
+                    threading.Thread(target=self._watch, daemon=True).start()
         log.info("Lupa del ratón: %s", "sí" if self.on else "no")
+
+    def _watch(self):
+        """Cada 3 s, durante medio minuto: en qué línea está el hilo de la lupa y qué ve."""
+        for _ in range(10):
+            time.sleep(3)
+            t = self.thread
+            if t is None:
+                log.info("Lupa: el hilo ha terminado")
+                return
+            f = sys._current_frames().get(t.ident)
+            where = " < ".join(f"{x.name}:{x.lineno} {x.line}" for x in reversed(traceback.extract_stack(f)[-3:])) if f else "sin datos"
+            log.info("Lupa: %s | %s", self.state, where)
 
     def _run(self):
         while True:
@@ -143,6 +160,7 @@ class _Win:
         sig(u, "GetDC", V, V)
         sig(u, "ReleaseDC", I, V, V)
         sig(u, "GetCursorInfo", w.BOOL, ct.POINTER(CURSORINFO))
+        sig(u, "GetCursorPos", w.BOOL, ct.POINTER(w.POINT))
         sig(u, "GetIconInfo", w.BOOL, V, ct.POINTER(ICONINFO))
         sig(u, "CopyImage", V, V, U, I, I, U)
         sig(u, "LoadCursorW", V, V, V)
@@ -162,14 +180,7 @@ class _Win:
             self.flush = ct.WinDLL("dwmapi").DwmFlush          # espera al siguiente refresco de pantalla
         except (OSError, AttributeError):
             self.flush = lambda: None
-        self.mag = None
-        try:
-            m = ct.WinDLL("Magnification.dll")
-            m.MagShowSystemCursor.argtypes = [w.BOOL]
-            if m.MagInitialize():
-                self.mag = m
-        except (OSError, AttributeError):
-            pass
+        self.mag = self.tried = None
         self.hidden = False
         self.cur_cache = {}
         self.bits = []
@@ -189,6 +200,15 @@ class _Win:
 
     def pointer(self, show):
         """Oculta el puntero normal mientras se ve el ampliado, para no ver dos."""
+        if not show and not self.tried:
+            self.tried = True
+            try:
+                m = self.ct.WinDLL("Magnification.dll")
+                m.MagShowSystemCursor.argtypes = [self.w.BOOL]
+                if m.MagInitialize():
+                    self.mag = m
+            except (OSError, AttributeError):
+                pass
         if self.mag and self.hidden == show:
             if self.mag.MagShowSystemCursor(show):
                 self.hidden = not show
@@ -233,6 +253,7 @@ class _Win:
         d = size_for(u.GetSystemMetrics(1))
         side, pad, mask, frame = art(d)
         # clase propia: no pinta nada por su cuenta y todos los mensajes van al comportamiento normal de Windows
+        lens.state = "creando ventana"
         wc = self.WNDCLASS(proc=ct.cast(u.DefWindowProcW, ct.c_void_p).value, name="CouchpadLens")
         u.RegisterClassW(ct.byref(wc))
         # por capas, no recibe clics, sin barra de tareas, sin foco, siempre encima
@@ -242,11 +263,12 @@ class _Win:
             raise OSError(f"CreateWindowEx {ct.get_last_error()}")
         # Transparencia uniforme, no por píxel: Windows solo deja excluir de las capturas las ventanas de este tipo
         u.SetLayeredWindowAttributes(hwnd, 0, 0, 2)
+        lens.state = "ocultando de capturas"
         ct.set_last_error(0)
         zoom = bool(u.SetWindowDisplayAffinity(hwnd, 0x11))     # fuera de las capturas (Windows 10 2004 o posterior)
         rgn = g.CreateEllipticRgn(0, 0, side + 1, side + 1)
         if not zoom:                                             # sin eso se vería a sí misma: solo un aro, sin lupa
-            log.info("Este Windows no deja excluir la lupa de las capturas (error %s): solo se muestra el marco", ct.get_last_error())
+            log.info("Lupa: este Windows no deja excluirla de las capturas (error %s): solo se muestra el marco", ct.get_last_error())
             t = pad + max(4, d // 50)
             rgn = g.CreateEllipticRgn(pad, pad, side - pad + 1, side - pad + 1)
             hole = g.CreateEllipticRgn(t, t, side - t + 1, side - t + 1)
@@ -259,16 +281,22 @@ class _Win:
         restore = lambda: self.pointer(True)
         atexit.register(restore)
         ci, msg = self.CURSORINFO(size=ct.sizeof(self.CURSORINFO)), w.MSG()
-        anchor, moved, alpha, shown, told, prev = None, 0.0, 0.0, False, False, time.perf_counter()
+        anchor, moved, alpha, shown, told, turns, prev = None, 0.0, 0.0, False, False, 0, time.perf_counter()
         try:
             while lens.on:
                 while u.PeekMessageW(ct.byref(msg), None, 0, 0, 1):
                     u.DispatchMessageW(ct.byref(msg))
                 now = time.perf_counter()
                 dt, prev = min(0.1, now - prev), now
-                if not u.GetCursorInfo(ct.byref(ci)):              # pantalla bloqueada o aviso de permisos
-                    alpha = 0.0
+                got = u.GetCursorInfo(ct.byref(ci))
+                if not got:                                        # sin datos del puntero: al menos, dónde está
+                    ci.cur = None
+                    if not u.GetCursorPos(ct.byref(ci.pt)):        # pantalla bloqueada o aviso de permisos
+                        alpha, moved = 0.0, 0.0
                 x, y = ci.pt.x, ci.pt.y
+                if DEBUG:
+                    turns += 1
+                    lens.state = f"vuelta {turns} info={got} ratón={x},{y} alfa={alpha:.2f} en pantalla={shown} aumento={zoom}"
                 if anchor is None:
                     anchor = (x, y)
                 if abs(x - anchor[0]) + abs(y - anchor[1]) >= (WAKE if alpha == 0 else 1):
