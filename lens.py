@@ -73,6 +73,7 @@ class Lens:
         self.thread = None
         self.visible = False          # para las pruebas
         self.last = None              # último fotograma (lado, bytes BGRA, x, y)
+        self.times = [0.0, 0.0, 0.0]  # segundos acumulados: capturar, dibujar y esperar a la pantalla
         self.frames = 0               # fotogramas dibujados, para medir la fluidez
         self.error = None
         self.state = "sin empezar"    # para el registro de pruebas
@@ -321,6 +322,8 @@ class _Win:
                     ok = g.BitBlt(back_dc, 0, 0, side, side, dc, left, top, 0x00CC0020)
                     u.ReleaseDC(None, dc)
                     g.GdiFlush()                                 # GDI trabaja por lotes: hay que esperar antes de leer los píxeles
+                t1 = time.perf_counter()
+                if zoom:
                     back = Image.frombuffer("RGBA", (side, side), ct.string_at(back_px, side * side * 4), "raw", "RGBA", 0, 1)
                     # el píxel que señala el ratón queda justo en el centro
                     c = side / 2 * (1 - 1 / ZOOM) + 0.5 / ZOOM
@@ -355,8 +358,13 @@ class _Win:
                     self.pointer(not (live and cur and alpha > 0.7))              # si no hay puntero grande, se deja el normal
                 lens.last = (side, raw, left, top)
                 lens.frames += 1
-                self.flush()
-                spent = time.perf_counter() - now
+                t2 = time.perf_counter()
+                if t2 - now < 0.009:                             # la captura ya suele esperar al refresco: esperar otra vez lo reduciría a la mitad
+                    self.flush()
+                t3 = time.perf_counter()
+                for i, v in enumerate((t1 - now, t2 - t1, t3 - t2)):
+                    lens.times[i] += v
+                spent = t3 - now
                 if spent < 0.006:                                # sin refresco al que esperar
                     time.sleep(1 / 60 - spent)
         finally:

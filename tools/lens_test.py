@@ -85,12 +85,14 @@ def main():
     time.sleep(1)
     check("no aparece si el ratón está quieto", not ln.visible, str(ln.error or ""))
     wiggle(500, 400, 1)
-    t, f, i = time.time(), ln.frames, 0
+    t, f, i, spent = time.time(), ln.frames, 0, list(ln.times)
     while time.time() - t < 0.8:
         i += 1
         ct.windll.user32.SetCursorPos(500 + i % 2, 400)
         time.sleep(0.004)
-    fps = (ln.frames - f) / (time.time() - t)
+    n = max(1, ln.frames - f)
+    fps = n / (time.time() - t)
+    parts = "capturar %.0f ms, dibujar %.0f ms, esperar %.0f ms" % tuple((b - a) / n * 1000 for a, b in zip(spent, ln.times))
     ct.windll.user32.SetCursorPos(500, 400)
     time.sleep(0.25)
     hw = u.FindWindowW(None, "Couchpad lens")
@@ -115,7 +117,7 @@ def main():
         full.paste(rgb, (x, y))
         full.save(OUT / "lupa.png")
         rgb.save(OUT / "lupa-sola.png")
-    check("fluidez", fps > 20, f"{fps:.0f} fotogramas por segundo")
+    check("fluidez", fps > 20, f"{fps:.0f} fotogramas por segundo ({parts})")
     time.sleep(1.8)
     check("se va al quedarse quieto", not ln.visible)
     check("vuelve el puntero normal", flags() == f0, str(flags()))
