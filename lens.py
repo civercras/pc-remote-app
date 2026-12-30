@@ -348,7 +348,7 @@ class _Win:
                     log.info("Lupa en pantalla: visible=%s captura=%s dibujo=%s aumento=%s lado=%s puntero=%s",
                              u.IsWindowVisible(hwnd), ok, drawn, zoom, side, bool(zoom and cur))
                 if zoom:
-                    self.pointer(not (live and cur))              # si no hay puntero grande, se deja el normal
+                    self.pointer(not (live and cur and alpha > 0.7))              # si no hay puntero grande, se deja el normal
                 lens.last = (side, raw, left, top)
                 self.flush()
                 spent = time.perf_counter() - now

@@ -978,6 +978,18 @@ setInterval(() => {
   const quiet = performance.now() - lastRx;
   if (quiet > DEAD) lost(); else if (quiet > BEAT * .8) ws.send('{"t":"ping"}');
 }, BEAT);
+// El móvil duerme la Wi-Fi en cuanto no hay tráfico y el primer movimiento llegaba tarde y de golpe.
+// Al tocar se la despierta antes de que el dedo se mueva, y se mantiene despierta mientras se usa el mando.
+const AWAKE = 15000, NUDGE = 50; let touchedAt = -1e9, nudgeT = null;
+const nudge = () => { if (ws && ws.readyState === 1 && !ws.bufferedAmount) ws.send('{"t":"w"}'); };
+document.addEventListener("touchstart", () => {
+  touchedAt = performance.now(); nudge();
+  if (!nudgeT) nudgeT = setInterval(() => {
+    if (document.hidden || performance.now() - touchedAt > AWAKE){ clearInterval(nudgeT); nudgeT = null; return; }
+    nudge();
+  }, NUDGE);
+}, {capture:true, passive:true});
+document.addEventListener("touchend", () => { touchedAt = performance.now(); }, {capture:true, passive:true});
 // En segundo plano no se deja nada abierto: al volver se conecta de cero, sin restos de antes
 function pause(){ drop(); clearTimeout(slowT); wasOn = false; outbox = []; }
 function resume(){ if (document.hidden) return; fails = 0; if (!ws || ws.readyState !== 1){ addrI = 0; connect(); } }

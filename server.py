@@ -824,6 +824,8 @@ class Session:
         t = m.get("t")
         if self.winapi and t in ("c", "bd", "abs", "k", "txt", "at", "app", "tv"):
             self.winapi.mini = None                      # ya se está usando otra ventana: minimizar vuelve a ser minimizar
+        if t == "w":      # solo mantiene despierta la Wi-Fi del móvil
+            return None
         if t == "m":
             dx = max(-800, min(800, int(m.get("x", 0))))
             dy = max(-800, min(800, int(m.get("y", 0))))
